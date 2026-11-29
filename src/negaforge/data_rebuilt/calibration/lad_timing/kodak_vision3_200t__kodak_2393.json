@@ -1,0 +1,20 @@
+{
+ "film": "kodak_vision3_200t",
+ "paper": "kodak_2393",
+ "dh": [
+  -0.04037,
+  -0.03878,
+  -0.03031
+ ],
+ "status_A": [
+  1.09,
+  1.06,
+  1.03
+ ],
+ "target": [
+  1.09,
+  1.06,
+  1.03
+ ],
+ "provenance": "datasheet (Kodak LAD Status A 1.09/1.06/1.03); offset fitted by ColorForge"
+}

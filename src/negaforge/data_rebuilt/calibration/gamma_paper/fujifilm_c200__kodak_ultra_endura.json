@@ -1,0 +1,36 @@
+{
+ "film": "fujifilm_c200",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.80228,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.71101,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.96555
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "scope": "per paper: one contrast set for every film on this paper",
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak/Fuji vector data sheets), fitted jointly over all films on this paper by ColorForge",
+ "dE00_before": {
+  "cc": 7.77,
+  "grey": 5.79
+ },
+ "dE00_after": {
+  "cc": 6.65,
+  "grey": 4.2
+ }
+}

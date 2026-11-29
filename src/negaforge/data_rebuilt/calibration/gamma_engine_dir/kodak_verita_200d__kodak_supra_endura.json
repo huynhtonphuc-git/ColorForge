@@ -1,0 +1,43 @@
+{
+ "film": "kodak_verita_200d",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   0.9651,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.05831,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.46401
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.77,
+  "grey": 6.07
+ },
+ "dE00_after": {
+  "cc": 6.18,
+  "grey": 3.51,
+  "cc_max": 13.19
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

@@ -119,7 +119,7 @@ def write_linear_dng(lin_p3, path):
     M = rgb_to_xyz(SPACES["p3"]); W65 = M @ [1, 1, 1]; W50 = np.array([0.96422, 1.0, 0.82521])
     FM = np.linalg.inv(BRADFORD) @ np.diag((BRADFORD @ W50) / (BRADFORD @ W65)) @ BRADFORD @ M  # white-balanced camera RGB -> XYZ D50
     srat = lambda m: tuple(int(v) for x in np.ravel(m) for v in (round(float(x) * 10000), 10000))
-    tags = [(50706, "B", 4, (1, 4, 0, 0), True), (50707, "B", 4, (1, 1, 0, 0), True), (50708, "s", 0, "ColorForge FilmForge Kodachrome 64", True), (271, "s", 0, "ColorForge", True), (272, "s", 0, "FilmForge", True),
+    tags = [(50706, "B", 4, (1, 4, 0, 0), True), (50707, "B", 4, (1, 1, 0, 0), True), (50708, "s", 0, "ColorForge ChromeForge Kodachrome 64", True), (271, "s", 0, "ColorForge", True), (272, "s", 0, "ChromeForge", True),
             (50717, "I", 1, (65535,), True), (50721, "2i", 9, srat(np.linalg.inv(M)), True), (50964, "2i", 9, srat(FM), True), (50778, "H", 1, (21,), True),
             (50728, "2I", 3, (1, 1, 1, 1, 1, 1), True), (50730, "2i", 1, srat([np.log2(peak)]), True), (50940, "f", 4, (0.0, 0.0, 1.0, 1.0), True)]
     tifffile.imwrite(path, u16, photometric=34892, planarconfig="contig", extratags=tags, metadata=None)

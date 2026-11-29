@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ColorForge v0.5 · FilmForge</title>
+<title>ColorForge v1.0 · ChromeForge</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -150,17 +150,29 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
 .fr:hover{opacity:1}.fr.on{opacity:1;outline:2px solid var(--amber);outline-offset:-2px;z-index:1}
 .fr img{height:100%;display:block}.fr span{position:absolute;left:3px;bottom:2px;font:9px var(--mono);color:#ffb648;text-shadow:0 0 2px #000,0 0 2px #000;max-width:calc(100% - 6px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gap{flex:none;display:flex;align-items:center;font:9.5px var(--mono);color:#ffb648;writing-mode:vertical-rl;transform:rotate(180deg);padding:0 5px;text-align:center}
+/* NegaForge */
+.pick{width:100%;margin:0 0 12px;padding:7px 8px;border-radius:7px;background:var(--bg);border:1px solid var(--line2);color:var(--text);font:12px var(--ui)}
+.pick:focus-visible{outline:2px solid var(--amber)}
+.lbl2{font-size:11px;color:var(--muted);margin:0 0 4px}
+.wheels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.wheel{display:grid;gap:3px;justify-items:center;font-size:10.5px;color:var(--muted)}
+.wheel canvas{width:100%;max-width:84px;aspect-ratio:1;cursor:crosshair;touch-action:none;border-radius:50%}
+.wheel small{font:9.5px var(--mono);color:var(--faint)}
+.mount.neg{background:#2a211a;color:#f0dcc4}.mount.neg small{color:#b89b80}.mount.neg .win{height:40%}
 </style>
 </head>
 <body>
 <div class="app" id="app">
   <header class="top">
-    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v0.5</small></div></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v1.0</small></div></div>
     <nav class="modules" aria-label="Modules">
-      <button disabled title="Cinema negative and print looks. Coming later">CineForge <em>soon</em></button>
-      <button class="on" aria-current="true">FilmForge</button>
-      <button disabled title="Scanned-negative reversal. Coming later">NegaForge <em>soon</em></button>
+      <button class="on" aria-current="true" title="Slide film emulation">ChromeForge</button>
+      <button disabled title="Negative film emulation. Coming later">NegaForge <em>soon</em></button>
+      <button disabled title="Scanned film to colour. Coming later">ReversalForge <em>soon</em></button>
+      <button disabled title="Automatic cinematic grading">CineForge</button>
     </nav>
+    <script src="/modulebar.js"></script>
+    <script src="/wheels.js"></script>
     <div class="spacer"></div>
     <div class="device"><span class="lamp" id="devLamp"></span><span id="devName">starting</span></div>
   </header>
@@ -170,7 +182,7 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
   <aside class="side left">
     <section class="sec"><h3><i>1</i>Input adapt</h3>
       <div class="open"><button class="btn" id="browse">Open photo…</button></div>
-      <div id="inputInfo"><p class="note">Any phone raw, camera raw, DNG, JPEG or JPEG XL. Or drop a file on the table.</p></div><div id="inputSw"></div>
+      <div id="inputInfo"><p class="note">Raw files only: phone raw or camera raw (DNG, ARW, CR3, NEF, RAF...). Or drop a file on the table.</p></div><div id="inputSw"></div>
     </section>
     <section class="sec"><h3>Film</h3><div class="shelf" id="shelf"></div><p class="note" id="filmNote"></p></section>
     <section class="sec"><h3><i>2</i>Physics<button id="physReset" title="Back to film values">reset</button></h3><div id="physics"></div></section>
@@ -185,7 +197,7 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
   </aside>
 
   <main class="stage" id="stage">
-    <div class="empty" id="empty"><div><h2>Drop a photo on the light table</h2><p>Or pick a frame from the strip below</p><small>Input → choose film → output. Works on phone raw, camera raw, DNG 1.7, JPEG and JPEG XL.</small></div></div>
+    <div class="empty" id="empty"><div><h2>Drop a photo on the light table</h2><p>Or pick a frame from the strip below</p><small>Input → choose film → output. Raw files only: phone raw and camera raw, DNG 1.7 included.</small></div></div>
     <div class="canvas" id="canvas" hidden>
       <div class="layer" id="lf"><img id="film" alt="Film render"><img id="hi" alt="" hidden></div>
       <div class="layer" id="lb" hidden><img id="before" alt="Before, without film"><img id="hiB" alt="" hidden></div>
@@ -204,7 +216,6 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
   <aside class="side right">
     <section class="sec"><canvas class="hist" id="hist" width="540" height="168" aria-label="Histogram"></canvas></section>
     <section class="sec"><h3><i>4</i>Calibrate<button id="adjReset">reset</button></h3><div id="calibrate"></div><p class="note" id="autoNote"></p></section>
-    <section class="sec creative"><h3>Creative engine</h3><div id="creative"></div><p class="note">Painting oil effect deepens the film's own colour, like stacked paint. No AI. Not film data.</p></section>
     <section class="sec" style="border-bottom:0"><h3><i>5</i>Output</h3>
       <div class="out" id="formats" role="radiogroup" aria-label="Output format"></div>
       <button class="export" id="export" disabled>Export full resolution</button>
@@ -223,7 +234,8 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
 <script>
 const $=id=>document.getElementById(id), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-const ENGINES=[['input','Input adapt','Raw to universal'],['physics','Physics','Sharpness, grain'],['color','Color','Dyes, tone'],['calibrate','Calibrate','Your tweaks'],['output','Output','Full resolution']];
+const NEGA=location.pathname.startsWith('/negaforge');
+const ENGINES=NEGA?[['input','Input adapt','Raw to universal'],['physics','Negative','Exposure, dyes'],['color','Darkroom','Paper, lights'],['calibrate','Calibrate','Grading'],['output','Output','The print']]:[['input','Input adapt','Raw to universal'],['physics','Physics','Sharpness, grain'],['color','Color','Dyes, tone'],['calibrate','Calibrate','Your tweaks'],['output','Output','Full resolution']];
 const CAL=[
  {k:'exposure',l:'Exposure',min:-3,max:3,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' EV',track:null},
  {k:'temp',l:'White balance',min:-100,max:100,step:1,f:v=>v===0?'camera':(v>0?'warm ':'cool ')+Math.abs(v),track:'linear-gradient(90deg,#4f86d9,#3a342e 50%,#e9a13c)'},
@@ -240,8 +252,28 @@ const PHY=[
  {k:'grain',l:'Film grain',tag:'at 50',min:0,max:1,step:.05,def:.5,f:v=>Math.round(v*100)}];
 const COL=[{k:'interimage',l:'Dye separation',tag:'film at 100%',min:0,max:1.2,step:.01,def:.6,f:v=>Math.round(v/(film()?film().defaults.interimage:.6)*100)+'%'}];
 const VIEWS=[['lightbox','Lightbox'],['scan','Slide scan'],['projected','Projected']];
-let S={},adj=Object.fromEntries(CAL.map(c=>[c.k,0]));adj.view='lightbox';adj.oil=0;adj.oil_thick=0;
-let phys={film:'k14',lens:true,ai_micro:false,tone:false,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'},fmt='jpeg_hdr',gen=-1,cmp=false,curPath=null;
+const sg=v=>(v>0?'+':'')+Math.round(v);
+const NCAL=[
+ {k:'brightness',l:'Brightness',min:-2,max:2,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' stops'},
+ {k:'temp',l:'Temperature',min:-100,max:100,step:1,f:v=>v===0?'print':(v>0?'warm ':'cool ')+Math.abs(v),track:'linear-gradient(90deg,#4f86d9,#3a342e 50%,#e9a13c)'},
+ {k:'tint',l:'Tint',min:-100,max:100,step:1,f:v=>v===0?'print':(v>0?'magenta ':'green ')+Math.abs(v),track:'linear-gradient(90deg,#5cb860,#3a342e 50%,#c95fb0)'},
+ {k:'contrast',l:'Contrast',tag:'paper grade',min:-100,max:100,step:1,f:sg},
+ {k:'highlights',l:'Highlights',tag:'extra stops',min:-100,max:100,step:1,f:sg},
+ {k:'midtones',l:'Midtones',min:-100,max:100,step:1,f:sg},
+ {k:'shadows',l:'Shadows',tag:'extra stops',min:-100,max:100,step:1,f:sg},
+ {k:'saturation',l:'Saturation',min:-100,max:100,step:1,f:sg}];
+const DARK=[
+ {k:'print_ev',l:'Print exposure',tag:'enlarger',min:-2,max:2,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' EV'},
+ {k:'red',l:'Red light',tag:'points',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#2b6f73,#3a342e 50%,#d8463a)'},
+ {k:'green',l:'Green light',tag:'points',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#9a3f8f,#3a342e 50%,#4fae4f)'},
+ {k:'blue',l:'Blue light',tag:'points',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#c9a02a,#3a342e 50%,#3f6fd1)'}];
+if(NEGA){CAL.splice(0,CAL.length,...NCAL);PHY.splice(0,PHY.length,
+ {k:'density',l:'Film density',tag:'exposure',min:-3,max:3,step:.1,def:0,f:v=>(v>0?'+':'')+v.toFixed(1)+' EV'},
+ {k:'dye_sep',l:'Dye separation',tag:'measured at 100',min:0,max:2,step:.05,def:1,f:v=>Math.round(v*100)+'%'});COL.splice(0,COL.length);VIEWS.splice(0,VIEWS.length,['print','Print'],['negative','Negative'])}
+let S={},adj=Object.fromEntries(CAL.map(c=>[c.k,0]));adj.view='lightbox';Object.assign(adj,{hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0});
+let phys={film:'k14',lens:true,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'},fmt='jpeg_hdr',gen=-1,cmp=false,curPath=null;
+const NADJ0={view:'print',paper:'recommended',print_ev:0,red:0,green:0,blue:0,brightness:0,temp:0,tint:0,contrast:0,highlights:0,midtones:0,shadows:0,saturation:0,hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0};
+if(NEGA){adj={...NADJ0};phys={film:'kodak_portra_400',wb:'native',stops:'native',density:0,dye_sep:1,grain:true,halation:true,denoise:'auto',lens:true};fmt='jpeg'}
 const q=()=>new URLSearchParams(adj).toString();
 
 function slider(c,value,onInput,onCommit){
@@ -259,21 +291,16 @@ function commitPhys(){if(curPath&&S.ready){post('/api/physics',phys);S.busy=true
 PHY.forEach(c=>{const s=slider(c,phys[c.k],v=>phys[c.k]=v,commitPhys);phyEls[c.k]=s;$('physics').append(s)});
 const sw=(id,label,get,set,after)=>{const b=el('button','switch',`<span>${label}</span><i></i>`);b.id=id;b.setAttribute('role','switch');b.onclick=()=>{if(b.disabled)return;set(!get());paint();(after||commitPhys)()};const paint=()=>{b.classList.toggle('on',get());b.setAttribute('aria-checked',get())};paint();b.paint=paint;return b};
 const swDeblur=sw('swDeblur','Remove lens and sensor blur',()=>phys.deblur,v=>phys.deblur=v),swDn=sw('swDn','AI denoise (raw)',()=>phys.denoise==='auto',v=>phys.denoise=v?'auto':'off');
-const swMicro=sw('swMicro','AI micro-contrast',()=>phys.ai_micro,v=>phys.ai_micro=v),swTone=sw('swTone','Tonal enhancement',()=>phys.tone,v=>phys.tone=v);
-swMicro.title='Fine detail from an AI model, added before the film. Brightness only: colour and broad tone stay as captured. A mask of its changes is saved with each export. Only for low-bit input.';swTone.title='Edge-aware local contrast, added before the film. No AI. Only for low-bit input.';
+
 const swLens=sw('swLens','Lens correction',()=>phys.lens,v=>phys.lens=v);swLens.title='Vignetting, distortion and colour fringes, from the Lensfun database. Used only when the file names a lens Lensfun knows.';
-$('inputSw').append(swDn,swLens,swDeblur,swMicro,swTone);
-const swCam=sw('swCam','Keep camera sharpness',()=>phys.camera_sharp,v=>phys.camera_sharp=v);swCam.title='Off: fine contrast is mapped to this film, from its own data sheet. On: skips the film\'s light scatter and keeps the most detail the file has. Colour, edge effect and grain stay. No longer matches the sheet\'s MTF.';$('physics').prepend(swCam);
-let oilOn=false,oilLevel=50,oilThick=0;const oilApply=()=>{adj.oil=oilOn?oilLevel:0;adj.oil_thick=oilOn?oilThick:0;requestView()};
-const swOil=sw('swOil','Painting oil effect',()=>oilOn,v=>{oilOn=v;oilEl.setEnabled(v);oilThickEl.setEnabled(v)},oilApply);swOil.title='Colour that deepens like stacked oil paint, in the film\'s own dyes. Greys stay. No AI. Not film data.';
-const oilEl=slider({k:'oil',l:'Colour depth',tag:'default in the middle',min:0,max:100,step:1,def:50,f:v=>Math.round(v)},50,v=>{oilLevel=v;oilApply()});
-const oilThickEl=slider({k:'oil_thick',l:'Layer thickness',tag:'from 0',min:0,max:100,step:1,def:0,f:v=>Math.round(v)},0,v=>{oilThick=v;oilApply()});
-oilEl.setEnabled(false);oilThickEl.setEnabled(false);$('creative').append(swOil,oilEl,oilThickEl);
+if(NEGA)$('inputSw').append(swDn,swLens);else $('inputSw').append(swDn,swLens,swDeblur);
+const swCam=sw('swCam','Keep camera sharpness',()=>phys.camera_sharp,v=>phys.camera_sharp=v);swCam.title='Off: fine contrast is mapped to this film, from its own data sheet. On: skips the film\'s light scatter and keeps the most detail the file has. Colour, edge effect and grain stay. No longer matches the sheet\'s MTF.';if(!NEGA)$('physics').prepend(swCam);
+const W=colourWheels($('calibrate'),adj,()=>requestView());  // ChromeForge: on the film's layer exposures; NegaForge: on the paper's exposure
 COL.forEach(c=>{const s=slider(c,phys[c.k],v=>phys[c.k]=v,commitPhys);phyEls[c.k]=s;$('colour').append(s)});
 VIEWS.forEach(([k,l])=>{const b=el('button',k===adj.view?'on':'',l);b.onclick=()=>{adj.view=k;[...$('views').children].forEach(x=>x.classList.toggle('on',x===b));requestView()};$('views').append(b)});
 ENGINES.forEach(([k,t,s],i)=>{const e=el('div','eng',`<span class="n" title="${t}">${i+1}</span><span class="t"><b>${t}</b><small id="eng_${k}">${s}</small></span>${i<4?'<span class="wire"></span>':''}`);e.id='E'+k;$('rail').append(e)});
-$('adjReset').onclick=()=>{CAL.forEach(c=>{adj[c.k]=0;calEls[c.k].set(0)});requestView()};
-$('physReset').onclick=()=>{Object.assign(phys,{clarity:0},film().defaults);Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));commitPhys()};
+$('adjReset').onclick=()=>{CAL.forEach(c=>{adj[c.k]=0;calEls[c.k].set(0)});W.reset();requestView()};
+$('physReset').onclick=()=>{if(NEGA)Object.assign(phys,{density:0,dye_sep:1});else Object.assign(phys,{clarity:0},film().defaults);Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));commitPhys()};
 
 // ---- preview: only the newest request matters while a slider moves
 let viewBusy=false,viewDirty=false;
@@ -350,12 +377,12 @@ async function buildStrip(){const files=await (await fetch('/api/files')).json()
 function openPath(p){curPath=p;post('/api/open',{path:p,physics:phys,purge:true});S.busy=true;mark(p);showBusy()}
 
 // ---- leaving a photo: offer to export an unsaved edit, then reset everything and free the memory
-const PHYS0={lens:true,ai_micro:false,tone:false,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'};  // the chosen film stays when changing photo
-const editKey=()=>JSON.stringify([adj,{...phys,film:0,interimage:film()?+(phys.interimage/film().defaults.interimage).toFixed(3):0}]);let cleanKey=null,savedKey=null;
+const PHYS0={lens:true,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'};  // the chosen film stays when changing photo
+const editKey=()=>JSON.stringify([adj,{...phys,film:0,interimage:film()&&film().defaults?+(phys.interimage/film().defaults.interimage).toFixed(3):0}]);let cleanKey=null,savedKey=null;
 const isEdited=()=>gen>=0&&cleanKey!==null&&editKey()!==cleanKey&&editKey()!==savedKey;
-function resetAll(){CAL.forEach(c=>{adj[c.k]=0;calEls[c.k].set(0)});adj.oil=0;adj.oil_thick=0;oilOn=false;oilLevel=50;oilThick=0;oilEl.set(50);oilThickEl.set(0);oilEl.setEnabled(false);oilThickEl.setEnabled(false);swOil.paint();adj.view='lightbox';[...$('views').children].forEach((x,i)=>x.classList.toggle('on',i===0));
-  Object.assign(phys,PHYS0,film()?film().defaults:{});Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));swDeblur.paint();swDn.paint();swLens.paint();swCam.paint();swMicro.paint();swTone.paint();setCmp(false);V.split=.5;V.hi=null;V.token++;
-  ENGINES.forEach(([k,,sub])=>setEng(k,null,sub));cleanKey=editKey();savedKey=null}
+function resetAll(){CAL.forEach(c=>{adj[c.k]=0;calEls[c.k].set(0)});W.reset();adj.view='lightbox';[...$('views').children].forEach((x,i)=>x.classList.toggle('on',i===0));
+  Object.assign(phys,PHYS0,film()?film().defaults:{});Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));swDeblur.paint();swDn.paint();swLens.paint();swCam.paint();setCmp(false);V.split=.5;V.hi=null;V.token++;
+  if(NEGA)negaReset();ENGINES.forEach(([k,,sub])=>setEng(k,null,sub));cleanKey=editKey();savedKey=null}
 const idle=async()=>{for(;;){const n=await (await fetch('/api/state')).json();if(!n.busy)return n;await new Promise(r=>setTimeout(r,300))}};
 function askKeep(){return new Promise(res=>{const f=S.formats.find(x=>x.id===fmt);$('askP').innerHTML=`<b>${S.file}</b> has changes that are not exported. Yes exports it as ${f.name} to the output folder. No discards them. Either way the sliders reset and its memory is freed.`;
   $('ask').hidden=false;$('askYes').focus();const done=v=>{$('ask').hidden=true;removeEventListener('keydown',key,true);res(v)},key=e=>{if(e.key==='Escape'){e.stopPropagation();done('stay')}};
@@ -378,25 +405,63 @@ function showBusy(){$('work').hidden=false;if(!busyStart)busyStart=Date.now();$(
 function renderInput(){const c=S.capture,p=S.plan;if(!c||!p){$('inputInfo').innerHTML=S.file?`<p class="note">${S.file}</p>`:$('inputInfo').innerHTML;return}
   const rows=[['Source',[c.make,c.model].filter(Boolean).join(' ')||'unknown'],['Type',p.kind],['Size',`${c.width} × ${c.height}`],['Bit depth',p.bits?p.bits+' bit':'n/a']];
   if(c.iso)rows.push(['Shot',`ISO ${c.iso}`+(c.exposure_s?` · 1/${Math.round(1/c.exposure_s)} s`:'')]);if(c.white_k)rows.push(['Camera white',c.white_k+' K']);
-  const chips=[];if(p.denoise!=null)chips.push(`<span class="chip on">denoise ${Math.round(p.denoise*100)}%</span>`);if(p.phone_blur_removal&&phys.deblur)chips.push('<span class="chip on">blur removal</span>');if(p.scene_estimated)chips.push('<span class="chip warn">tone curve baked in</span>');if(c.source_class==='raw-linear-dng')chips.push('<span class="chip">stacked by phone</span>');if(c.source_class==='raw-libraw')chips.push('<span class="chip warn">non-Bayer: no AI denoise or lens data</span>');if(p.lens&&p.lens.applied)chips.push(`<span class="chip on" title="${p.lens.lens}">lens corrected</span>`);else if(p.lens&&phys.lens)chips.push(`<span class="chip warn" title="${p.lens.reason||''}">lens unknown</span>`);if(c.wb_source&&c.wb_source!=='as shot')chips.push('<span class="chip warn">no white balance in file</span>');
+  const chips=[];if(p.denoise!=null)chips.push(`<span class="chip on" title="${p.denoise_rule||''}">AI denoise ${Math.round(p.denoise*100)}%</span>`);else if(p.denoise_rule)chips.push(`<span class="chip" title="${p.denoise_rule}">clean: AI denoise off</span>`);if(p.phone_blur_removal&&phys.deblur)chips.push('<span class="chip on">blur removal</span>');if(p.scene_estimated)chips.push('<span class="chip warn">tone curve baked in</span>');if(c.source_class==='raw-linear-dng')chips.push('<span class="chip">stacked by phone</span>');if(c.source_class==='raw-libraw')chips.push('<span class="chip warn">non-Bayer: no AI denoise or lens data</span>');if(p.lens&&p.lens.applied)chips.push(`<span class="chip on" title="${p.lens.lens}">lens corrected</span>`);else if(p.lens&&phys.lens)chips.push(`<span class="chip warn" title="${p.lens.reason||''}">lens unknown</span>`);if(c.wb_source&&c.wb_source!=='as shot')chips.push('<span class="chip warn">no white balance in file</span>');
   $('inputInfo').innerHTML=`<dl class="facts">${rows.map(([a,b])=>`<dt>${a}</dt><dd title="${b}">${b}</dd>`).join('')}</dl><div class="route">${chips.join('')}</div>`;
-  swDeblur.disabled=!p.phone_blur_removal&&!(c.source_class==='raw-own');swDn.disabled=!['raw-own','raw-camera'].includes(c.source_class);swLens.disabled=c.source_class!=='raw-camera';swMicro.disabled=swTone.disabled=!p.ai_enhancement}
+  swDeblur.disabled=!p.phone_blur_removal&&!(c.source_class==='raw-own');swDn.disabled=!['raw-own','raw-camera'].includes(c.source_class);swLens.disabled=!['raw-own','raw-camera'].includes(c.source_class)}
 async function tick(){
-  try{const n=await (await fetch('/api/state')).json();const first=!S.films;S=n;
-    if(first){buildStatic();buildStrip()}
+  try{const n=await (await fetch('/api/state')).json();S=n;const mine=NEGA?'negaforge':'chromeforge';
+    if(n.ready&&n.module!==mine&&!modPosted){modPosted=true;post('/api/module',{id:mine})}
+    if(!built&&n.module===mine&&(!NEGA||n.nega)){built=true;buildStatic();buildStrip()}
+    if(!built){$('devName').textContent=n.ready?'switching engine':S.device;setTimeout(tick,400);return}
     $('devName').textContent=S.device;$('devLamp').className='lamp '+(S.error?'err':S.ready?'ok':'run');
     const running=S.busy||!S.ready;
     if(running){showBusy();$('workMsg').textContent=S.message||(S.ready?'Working':'Warming up the engines');$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s';if(S.engine)ENGINES.forEach(([k])=>{if(k===S.engine||(S.engine==='physics'&&k==='color'))setEng(k,'run')})}
     else{$('work').hidden=true;busyStart=0;$('export').disabled=gen<0}
     $('toast').hidden=!S.error;$('toast').textContent=S.error||'';
-    if(S.seconds&&!running){if(S.seconds.input!=null)setEng('input','done',S.seconds.input+' s');if(S.seconds.physics!=null)setEng('physics','done',S.seconds.physics+' s');if(gen>=0)setEng('calibrate','done',Object.keys(adj).some(k=>k!=='view'&&adj[k])?'adjusted':'neutral');if(S.seconds.output!=null)setEng('output','done',S.seconds.output+' s')}
+    if(S.seconds&&!running){if(S.seconds.input!=null)setEng('input','done',S.seconds.input+' s');if(S.seconds.physics!=null)setEng('physics','done',S.seconds.physics+' s');if(gen>=0)setEng('calibrate','done',Object.keys(adj).some(k=>k!=='view'&&k!=='paper'&&!k.endsWith('_hue')&&adj[k])?'adjusted':'neutral');if(S.seconds.output!=null)setEng('output','done',S.seconds.output+' s')}
     renderInput();
-    if(S.generation!==gen&&S.generation>0&&!S.busy){cleanKey=cleanKey??editKey();gen=S.generation;$('empty').hidden=true;$('canvas').hidden=false;$('tools').hidden=false;$('export').disabled=false;resetView();requestView();
+    if(S.generation!==gen&&S.generation>0&&!S.busy&&S.file&&S.capture){cleanKey=cleanKey??editKey();gen=S.generation;$('empty').hidden=true;$('canvas').hidden=false;$('tools').hidden=false;$('export').disabled=false;resetView();requestView();
       document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path.endsWith(S.file)));$('autoNote').textContent=S.auto_ev!=null?`Auto exposure ${S.auto_ev>=0?'+':''}${S.auto_ev} EV from this photo. Sliders add to it. Double-click a slider to reset.`:''}
     if(S.exports&&S.exports[0]){const e=S.exports[0];$('done').innerHTML=`<b>${e.file}</b><br>${(e.bytes/1e6).toFixed(1)} MB · ${e.shape[1]} × ${e.shape[0]} · ${e.seconds} s<br><a href="#" class="link" id="rev">Open output folder</a>`;$('rev').onclick=x=>{x.preventDefault();post('/api/reveal')}}
   }catch(e){$('devName').textContent='server stopped';$('devLamp').className='lamp err'}
   setTimeout(tick,S.busy||!S.ready?400:1200)}
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='b'||e.key==='B')setCmp(!cmp);if(e.key==='z'||e.key==='Z')toggle100()});
+let built=false,modPosted=false;
+// ---- NegaForge: negative -> darkroom print -> grading. Same viewer, strip and export as ChromeForge.
+const darkEls={};let negaReset=()=>{};
+if(NEGA){
+  document.title='ColorForge v1.0 · NegaForge';
+  for(const k in PHYS0)delete PHYS0[k];Object.assign(PHYS0,{wb:'native',stops:'native',density:0,dye_sep:1,grain:true,halation:true,denoise:'auto',lens:true});  // what a new photo starts from (the film stays)
+  const head=id=>$(id).closest('.sec').querySelector('h3'),txt=(h,t)=>{for(const n of h.childNodes)if(n.nodeType===3&&n.textContent.trim()){n.textContent=t;return}};
+  txt(head('physics'),'Negative');txt(head('colour'),'Darkroom');txt(head('calibrate'),'Calibrate · grading');txt($('shelf').closest('.sec').querySelector('h3'),'Negative film');
+  document.querySelector('.prov').hidden=true;
+  $('empty').querySelector('h2').textContent='Drop a photo on the enlarger';$('empty').querySelector('p').textContent='It is exposed on negative film, then printed on paper';
+  $('empty').querySelector('small').textContent='Input → negative → darkroom print → grading → output. The output is always the print.';
+  // negative: white balance and dynamic range modes (film native = default, user decision), grain and halation
+  const seg=(label,key,opts)=>{const w=el('div');w.append(el('div','lbl2',label));const g=el('div','seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
+    opts.forEach(([v,l,tip])=>{const b=el('button',phys[key]===v?'on':'',l);b.title=tip;b.onclick=()=>{if(phys[key]===v)return;phys[key]=v;[...g.children].forEach(x=>x.classList.toggle('on',x===b));commitPhys()};g.append(b)});
+    w.append(g);w.paint=()=>[...g.children].forEach((x,i)=>x.classList.toggle('on',opts[i][0]===phys[key]));return w};
+  const sWb=seg('White balance','wb',[['native','Film native','The film sees the scene light as it is: daylight film under tungsten turns warm, tungsten film in daylight turns blue'],['auto','Auto','Adapted to the scene light, as an auto white balance']]);
+  const sSt=seg('Dynamic range','stops',[['native','Film native','The film\'s own latitude: the scene is mapped into the negative\'s native stops'],['original','Original stops','The photo\'s own range, kept as captured']]);
+  const swGrain=sw('swGrain','Film grain',()=>phys.grain,v=>phys.grain=v),swHal=sw('swHal','Halation',()=>phys.halation,v=>phys.halation=v);
+  swHal.title='Red glow around bright lights from light bouncing off the film base';
+  $('physics').prepend(sWb,sSt);$('physics').append(swGrain,swHal);
+  // darkroom: paper, then print exposure and the three printer lights (these only reprint, they do not redevelop)
+  const pick=el('select','pick');pick.id='paper';pick.setAttribute('aria-label','Print paper');pick.onchange=()=>{adj.paper=pick.value;requestView()};
+  $('colour').append(el('div','lbl2','Print paper'),pick);
+  DARK.forEach(c=>{const s=slider(c,adj[c.k],v=>{adj[c.k]=v;requestView()});darkEls[c.k]=s;$('colour').append(s)});
+  film=()=>S.nega&&S.nega.films.find(f=>f.id===phys.film);
+  const papers=()=>{const f=film();return S.nega.papers.filter(p=>p.cine===(f?f.cine:false))};
+  const fillPapers=()=>{const f=film(),groups={};pick.innerHTML='';const rec=el('option','',`Recommended · ${(S.nega.papers.find(p=>p.id===f.recommended_paper)||{}).name||''}`);rec.value='recommended';pick.append(rec);
+    papers().forEach(p=>{(groups[p.group]=groups[p.group]||[]).push(p)});for(const [g,ps] of Object.entries(groups)){const og=el('optgroup');og.label=g;ps.forEach(p=>{const o=el('option','',p.name+(p.id===f.recommended_paper?' (recommended)':''));o.value=p.id;og.append(o)});pick.append(og)}
+    pick.value=adj.paper;if(pick.value!==adj.paper){adj.paper='recommended';pick.value='recommended'}};
+  showFilm=()=>{const f=film();if(!f)return;document.querySelectorAll('.mount').forEach(m=>m.classList.toggle('on',m.dataset.film===phys.film));$('filmNote').textContent=`${f.process}${f.era?' · '+f.era:''}. Data: ${f.sheet}. Prints on ${(S.nega.papers.find(p=>p.id===f.recommended_paper)||{}).name} by default.`;$('lblR').textContent=f.name.toUpperCase()+' PRINT';fillPapers()};
+  pickFilm=id=>{if(phys.film===id)return;phys.film=id;adj.paper='recommended';showFilm();cleanKey=null;commitPhys()};
+  buildStatic=()=>{$('shelf').innerHTML='';S.nega.films.forEach(f=>{const b=el('button','mount neg',`<div class="win">${f.swatch.map(c=>`<u style="background:${c}"></u>`).join('')}</div><div><b>${f.name}</b><small style="display:block">${f.process}</small><small style="display:block">${f.era}</small></div>`);b.title=`${f.name}: ${f.sheet}`;b.dataset.film=f.id;b.onclick=()=>pickFilm(f.id);$('shelf').append(b)});showFilm();
+    $('formats').innerHTML='';S.nega.formats.forEach(f=>{const b=el('button',f.id===fmt?'on':'',`<i></i><span><b>${f.name}</b><small>${f.detail}</small></span>`);b.setAttribute('role','radio');b.onclick=()=>{fmt=f.id;[...$('formats').children].forEach(x=>x.classList.toggle('on',x===b))};$('formats').append(b)})};
+  negaReset=()=>{Object.assign(adj,NADJ0);Object.assign(phys,{wb:'native',stops:'native',density:0,dye_sep:1,grain:true,halation:true});CAL.forEach(c=>calEls[c.k].set(0));DARK.forEach(c=>darkEls[c.k].set(0));W.redraw();
+    Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));sWb.paint();sSt.paint();swGrain.paint();swHal.paint();[...$('views').children].forEach((x,i)=>x.classList.toggle('on',i===0));if(S.nega)fillPapers()};
+}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='b'||e.key==='B')setCmp(!cmp);if(e.key==='z'||e.key==='Z')toggle100()});
 if(location.hash==='#compare')setTimeout(()=>setCmp(true),600);
 tick();
 </script>

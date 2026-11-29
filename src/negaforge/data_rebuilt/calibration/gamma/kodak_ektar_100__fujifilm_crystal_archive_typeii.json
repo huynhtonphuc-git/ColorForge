@@ -1,0 +1,43 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.76166,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.71961,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.80347
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.52,
+  "grey": 4.09
+ },
+ "dE00_after": {
+  "cc": 5.45,
+  "grey": 2.11,
+  "cc_max": 11.04
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

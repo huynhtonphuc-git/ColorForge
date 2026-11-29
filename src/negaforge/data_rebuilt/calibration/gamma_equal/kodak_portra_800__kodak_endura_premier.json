@@ -1,0 +1,44 @@
+{
+ "film": "kodak_portra_800",
+ "paper": "kodak_endura_premier",
+ "A": [
+  [
+   0.91005,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.80246,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.81828
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.59,
+  "grey": 4.23
+ },
+ "dE00_after": {
+  "cc": 4.67,
+  "grey": 2.64,
+  "cc_max": 9.59
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.62,
+  "grey": 3.81
+ }
+}

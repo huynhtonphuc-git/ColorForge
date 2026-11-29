@@ -1,0 +1,43 @@
+{
+ "film": "kodak_portra_800_push2",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.86588,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.85873,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.85365
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.35,
+  "grey": 3.42
+ },
+ "dE00_after": {
+  "cc": 6.04,
+  "grey": 2.99,
+  "cc_max": 14.11
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

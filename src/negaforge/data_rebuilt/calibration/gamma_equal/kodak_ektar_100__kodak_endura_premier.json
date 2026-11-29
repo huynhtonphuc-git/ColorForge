@@ -1,0 +1,44 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "kodak_endura_premier",
+ "A": [
+  [
+   0.74992,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.71408,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.81111
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.84,
+  "grey": 4.73
+ },
+ "dE00_after": {
+  "cc": 5.48,
+  "grey": 2.68,
+  "cc_max": 12.06
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.86,
+  "grey": 3.03
+ }
+}

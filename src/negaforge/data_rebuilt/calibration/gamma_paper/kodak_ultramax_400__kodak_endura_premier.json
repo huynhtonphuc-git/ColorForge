@@ -1,0 +1,36 @@
+{
+ "film": "kodak_ultramax_400",
+ "paper": "kodak_endura_premier",
+ "A": [
+  [
+   0.83171,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.79121,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.89923
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "scope": "per paper: one contrast set for every film on this paper",
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak/Fuji vector data sheets), fitted jointly over all films on this paper by ColorForge",
+ "dE00_before": {
+  "cc": 6.21,
+  "grey": 3.75
+ },
+ "dE00_after": {
+  "cc": 5.02,
+  "grey": 2.66
+ }
+}

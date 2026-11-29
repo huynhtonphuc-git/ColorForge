@@ -1,0 +1,43 @@
+{
+ "film": "fujifilm_pro_400h",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.91076,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.85813,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.9641
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.5,
+  "grey": 5.22
+ },
+ "dE00_after": {
+  "cc": 5.17,
+  "grey": 4.33,
+  "cc_max": 10.32
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

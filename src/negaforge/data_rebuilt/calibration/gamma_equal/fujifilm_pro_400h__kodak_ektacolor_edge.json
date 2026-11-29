@@ -1,0 +1,40 @@
+{
+ "film": "fujifilm_pro_400h",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   0.9772,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.92424,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.02725
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.42,
+  "grey": 4.94
+ },
+ "dE00_after": {
+  "cc": 5.96,
+  "grey": 4.05,
+  "cc_max": 12.57
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

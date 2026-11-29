@@ -8,9 +8,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; sys.path.insert(0, str(ROOT / "src" / "colorforge"))
+HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; sys.path[:0] = [str(ROOT / "src" / "colorforge"), str(ROOT / "src" / "chromeforge")]
 OUT = ROOT / "output" / "studio"; INBOX = Path(tempfile.gettempdir()) / "colorforge_inbox"
-EXT = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw", ".3fr", ".fff", ".rwl", ".iiq", ".jxl", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"}
+EXT = {".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".raf", ".orf", ".rw2", ".rwl", ".pef", ".3fr", ".fff", ".iiq", ".srw", ".x3f", ".erf", ".mrw", ".kdc", ".dcr"}  # raw only (user decision 2026-11-15), same set as ingest.RAW_EXT
+RAW_ONLY = "ColorForge takes raw files only for now: phone raw or camera raw. JPEG and JPEG XL will come back in a later update."
 FILMS = [
     dict(id="k14", name="Kodachrome 64", process="K-14", era="1974–2009", ready=True, note="Kodak datasheet, checked against real slides", swatch=["#b3261e", "#e8b23a", "#2b4f8c"]),
     dict(id="k14legacy", name="Kodachrome Legacy", process="K-14 + look", era="published", ready=True, note="Kodachrome 64 physics with a grade calibrated and fused from publicly shared film pictures. A look, not film data", swatch=["#a4161a", "#d98a1f", "#0f3f6e"]),
@@ -21,7 +22,7 @@ FILMS = [
     dict(id="proviadigital", name="Provia Digital", process="E-6 + look", era="digital style", ready=True, note="Provia 100F physics with a grade calibrated from publicly shared digital pictures. A look, not film data", swatch=["#cc3a33", "#c2ad3e", "#2f78b5"]),
     dict(id="k25", name="Kodachrome 25", process="K-14", era="1974–2002", ready=True, note="Kodak's own curves, dyes, MTF and RMS 9 (E-55). Rendering not yet compared with scans", swatch=["#b02a22", "#e6b53e", "#27508f"]),
     dict(id="k200", name="Kodachrome 200", process="K-14", era="1986–2007", ready=True, note="Kodak's own curves, dyes, MTF and RMS 16 (E-55). Rendering not yet compared with scans", swatch=["#a93a2c", "#deb04a", "#35598c"]),
-    dict(id="velvia50", name="Velvia 50", process="E-6", era="1990–", ready=True, note="Fuji sheet curves, digitised by spectral_film_lut (MIT). RMS 9 from the sheet. Interimage shared with Kodachrome: assumption", swatch=['#c2185b', '#7cb342', '#1565c0']),
+    dict(id="velvia50", name="Velvia 50", process="E-6", era="1990–", ready=True, note="Fuji sheet curves, digitised by spectral_film_lut (MIT). RMS 9 from the sheet. Interimage: its own couplings, fitted to Fuji's published hue shifts", swatch=['#c2185b', '#7cb342', '#1565c0']),
     dict(id="velvia100f", name="Velvia 100F", process="E-6", era="2003–", ready=True, note="Fuji sheet AF3-148E, vector curves. RMS 8. Interimage shared with Kodachrome: assumption", swatch=['#c62858', '#7fae44', '#1a66b5']),
     dict(id="provia", name="Provia 100F", process="E-6", era="2000–", ready=True, note="Fuji sheet curves, digitised by spectral_film_lut (MIT). RMS 8 from the sheet. Interimage shared with Kodachrome: assumption", swatch=['#c62828', '#8d9e3c', '#2e6da4']),
     dict(id="astia", name="Astia 100F", process="E-6", era="2003–", ready=True, note="Fuji sheet AF3-149E, vector curves. RMS 7. Interimage shared with Kodachrome: assumption", swatch=['#b84a43', '#94a04e', '#44739f']),
@@ -35,9 +36,10 @@ _SHEET = dict(velvia50legacy=("Fuji AF3-0221E2", 9), velvia50digital=("Fuji AF3-
 _PROFILES = json.loads((ROOT / "data" / "stocks" / "film_physics.json").read_text()) if (ROOT / "data" / "stocks" / "film_physics.json").exists() else {}
 for _f in FILMS:  # what each card starts from, and where each part comes from
     _sheet, _rms = _SHEET[_f["id"]]; _bid = {"velvia50legacy": "velvia50", "velvia50digital": "velvia50", "provialegacy": "provia", "proviadigital": "provia"}.get(_f["id"], _f["id"]); _e6 = _bid in _PROFILES
-    _f["defaults"] = dict(interimage=_PROFILES[_bid]["interimage"] if _e6 else 0.6, grain=0.5, micro=1.0, clarity=0.0, camera_sharp=False)
+    _ii = (_PROFILES[_bid].get("interimage_previous", _PROFILES[_bid]["interimage"]) if _bid != _f["id"] else _PROFILES[_bid]["interimage"]) if _e6 else 0.6  # graded cards keep their fitted value
+    _f["defaults"] = dict(interimage=_ii, grain=0.5, micro=1.0, clarity=0.0, camera_sharp=False)
     _f["tags"] = dict(micro="film at 100", grain=(f"2x RMS {_rms} at 50" if _rms else "2x film at 50") if _e6 else f"RMS {_rms} at 50")
-    _f["sources"] = dict(sheet=_sheet, interimage="assumption, E-6 patent middle" if _e6 else "assumption, tuned on scans", grain=(f"{_sheet}, RMS {_rms}" if _rms else "assumption, RMS 8") if _e6 else f"RMS {_rms} at the middle")
+    _f["sources"] = dict(sheet=_sheet, interimage=("fitted to Fuji R&D No.49, inside the E-6 patent window" if _bid == _f["id"] and "interimage_fit" in _PROFILES[_bid] else "assumption, E-6 patent middle") if _e6 else "assumption, tuned on scans", grain=(f"{_sheet}, RMS {_rms}" if _rms else "assumption, RMS 8") if _e6 else f"RMS {_rms} at the middle")
 for _f in FILMS:
     if _f["id"] in ("velvia50legacy", "velvia50digital", "provialegacy", "proviadigital"):
         _f["defaults"].update(micro=0.6); _f["tags"]["micro"] = "card default at 60"; _f["sources"]["sheet"] = _f["sources"]["sheet"] + ", then a fitted look"
@@ -50,8 +52,29 @@ FORMATS = [
     dict(id="dng", name="DNG", detail="16-bit linear, keeps HDR range, for further editing"),
 ]
 
-state = dict(ready=False, busy=False, engine=None, message="Warming up the engines", error=None, file=None, generation=0, physics=None, plan=None, capture=None, seconds={}, auto_ev=None, exposure_info=None, exports=[], device="starting", films=FILMS, formats=FORMATS)
+state = dict(ready=False, busy=False, engine=None, message="Warming up the engines", error=None, file=None, generation=0, physics=None, plan=None, capture=None, seconds={}, auto_ev=None, exposure_info=None, exports=[], device="starting", films=FILMS, formats=FORMATS, module="chromeforge", nega=None, cine=None)
 studio = None; jobs = queue.Queue(); lock = threading.Lock(); thumbs = {}; extra_files = []
+studios = {}; engines = {}  # module id -> engine instance / engine module (ChromeForge at start, NegaForge when first used)
+
+
+class UserError(Exception):
+    """An error whose text is already written for the user."""
+
+
+def cur():
+    """The engine of the module in use."""
+    return studios.get(state.get("module", "chromeforge"))
+
+
+def nega_info(ns):
+    import catalog
+    return clean(dict(films=catalog.FILMS, papers=catalog.PAPERS, formats=ns.FORMATS, physics=ns.PHYSICS_DEFAULTS, adjust=ns.ADJUST_DEFAULTS))
+
+
+def cine_info(eng=None):
+    """What the CineForge page shows: the engine's parts (and what is missing), its options, and the open photo's looks."""
+    cs = engines["cineforge"]; eng = eng or studios["cineforge"]
+    return clean(dict(models=cs.models(), tonal=cs.TONAL, formats=cs.FORMATS, defaults=cs.OPTIONS_DEFAULTS, photo=eng.info()))
 
 
 def set_state(**k):
@@ -74,37 +97,69 @@ def worker():
     global studio
     try:
         import studio as engine
-        studio = engine.Studio(status=lambda **k: set_state(**k)); set_state(ready=True, message="", device=studio.device, physics=dict(engine.PHYSICS_DEFAULTS))
+        studio = engine.Studio(status=lambda **k: set_state(**k)); studios["chromeforge"] = studio; engines["chromeforge"] = engine; set_state(ready=True, message="", device=studio.device, physics=dict(engine.PHYSICS_DEFAULTS))
     except Exception as e:
         traceback.print_exc(); set_state(error=f"Engine failed to start: {e}", message=""); return
     while True:
         kind, arg = jobs.get()
         set_state(busy=True, error=None)
         try:
-            if kind == "open":
+            if kind == "module":  # switch engines: the other module's photos are freed first
+                mid = arg["id"]
+                for k, st_ in studios.items():
+                    if k != mid:
+                        st_.purge()
+                if mid == "negaforge" and mid not in studios:
+                    set_state(message="Loading NegaForge", engine="input"); sys.path.insert(0, str(ROOT / "src" / "negaforge")); import nstudio
+                    studios[mid] = nstudio.Studio(status=lambda **k: set_state(**k)); engines[mid] = nstudio
+                if mid == "cineforge" and mid not in studios:
+                    set_state(message="Loading CineForge", engine="input"); sys.path.insert(0, str(ROOT / "src" / "cineforge")); import cinestudio
+                    studios[mid] = cinestudio.Studio(status=lambda **k: set_state(**k)); engines[mid] = cinestudio
+                set_state(module=mid, physics=dict(engines[mid].PHYSICS_DEFAULTS), nega=nega_info(engines["negaforge"]) if mid == "negaforge" else None, cine=cine_info() if mid == "cineforge" else None, file=None, capture=None, plan=None, seconds={})
+            elif kind == "open" and state["module"] == "cineforge":  # CineForge: load, then solve the looks; nothing else is rendered until one is chosen
+                eng = cur(); set_state(file=Path(arg["path"]).name, plan=None, capture=None, seconds={}, cine=dict(state["cine"], photo=None))
+                try:
+                    s = eng.open(arg["path"], arg.get("physics"))
+                except Exception as e:  # say it plainly: the page shows this line
+                    set_state(file=None); traceback.print_exc(); raise UserError(f"{Path(arg['path']).name} could not be read as a photo ({type(e).__name__}: {str(e)[:120]})")
+                set_state(physics=s.options, plan=clean(s.plan), capture=capture_info(s), seconds=dict(s.seconds), cine=cine_info(), generation=state["generation"] + 1)
+            elif kind == "cine_preview":  # new options: the looks are solved again on the photo already loaded
+                eng = cur(); s = eng.open(str(eng.current.path), arg)
+                set_state(physics=s.options, seconds=dict(s.seconds), cine=cine_info(), generation=state["generation"] + 1)
+            elif kind == "cine_render":
+                eng = cur(); rec = eng.render(arg["look"], arg.get("format", "jpeg"), OUT, arg.get("grade"))
+                set_state(exports=[clean(rec)] + state["exports"][:19], seconds=dict(eng.current.seconds), cine=cine_info())
+            elif kind == "open":
+                eng = cur()
                 if arg.get("purge"):  # leaving a photo: free its memory before loading the next one
-                    studio.purge(); set_state(physics=dict(engine.PHYSICS_DEFAULTS))
+                    eng.purge(); set_state(physics=dict(engines[state["module"]].PHYSICS_DEFAULTS))
                 set_state(file=Path(arg["path"]).name, plan=None, capture=None, seconds={})
-                s = studio.open(arg["path"], arg.get("physics") or state.get("physics"))
-                set_state(physics=s.physics, plan=clean(s.plan), capture=capture_info(s), auto_ev=round(s.auto_ev, 2), exposure_info=clean(s.exp_rep), seconds=dict(s.seconds), generation=state["generation"] + 1)
+                s = eng.open(arg["path"], arg.get("physics") or state.get("physics"))
+                set_state(physics=s.physics, plan=clean(s.plan), capture=capture_info(s), auto_ev=round(s.auto_ev, 2), exposure_info=clean(getattr(s, "exp_rep", None)), seconds=dict(s.seconds), generation=state["generation"] + 1)
             elif kind == "physics":
-                s = studio.current
-                if studio.input_key(s.physics) != studio.input_key(arg):
-                    studio.open(str(s.path), arg); s = studio.current
+                eng = cur(); s = eng.current
+                if eng.input_key(s.physics) != eng.input_key(arg):
+                    eng.open(str(s.path), arg); s = eng.current
                 else:
-                    studio.run_physics(s, arg)
-                set_state(physics=s.physics, plan=clean(s.plan), auto_ev=round(s.auto_ev, 2), exposure_info=clean(s.exp_rep), seconds=dict(s.seconds), generation=state["generation"] + 1)
+                    eng.run_physics(s, arg)
+                set_state(physics=s.physics, plan=clean(s.plan), auto_ev=round(s.auto_ev, 2), exposure_info=clean(getattr(s, "exp_rep", None)), seconds=dict(s.seconds), generation=state["generation"] + 1)
             elif kind == "export":
-                rec = studio.export(arg["adjust"], arg["format"], OUT); s = studio.current
+                eng = cur(); rec = eng.export(arg["adjust"], arg["format"], OUT); s = eng.current
                 set_state(exports=[clean(rec)] + state["exports"][:19], seconds=dict(s.seconds))
         except Exception as e:
-            traceback.print_exc(); set_state(error=f"{type(e).__name__}: {str(e)[:300]}")
+            if isinstance(e, UserError):
+                set_state(error=str(e))
+            else:
+                traceback.print_exc(); set_state(error=f"{type(e).__name__}: {str(e)[:300]}")
         set_state(busy=not jobs.empty(), engine=None, message="")  # still busy if another job is already waiting
 
 
 def adjust_from(q):
+    if state.get("module") == "negaforge":  # every NegaForge control, numbers and the two named ones
+        d = engines["negaforge"].ADJUST_DEFAULTS
+        return {k: (q.get(k, [v])[0] if isinstance(v, str) else float(q.get(k, [v])[0])) for k, v in d.items()}
     a = {}
-    for k in ("oil", "oil_thick", "exposure", "temp", "tint", "contrast", "low", "mid", "high", "saturation", "vibrance"):
+    for k in ("hl_hue", "hl_amt", "mid_hue", "mid_amt", "sh_hue", "sh_amt", "exposure", "temp", "tint", "contrast", "low", "mid", "high", "saturation", "vibrance"):
         a[k] = float(q.get(k, ["0"])[0])
     a["view"] = q.get("view", ["lightbox"])[0]
     return a
@@ -118,7 +173,7 @@ def list_files():
     out = [file_entry(p, "Added") for p in extra_files if p.exists()]
     out += [file_entry(p, "Your photos") for p in sorted((ROOT / "samples").glob("*"), reverse=True) if p.suffix.lower() in EXT]
     t = ROOT / "samples" / "test_formats"
-    for sub, g in (("raw", "Cameras and phones"), ("jxl", "JPEG XL")):
+    for sub, g in (("raw", "Cameras and phones"),):
         out += [file_entry(p, g) for p in sorted((t / sub).glob("*")) if p.suffix.lower() in EXT]
     return out
 
@@ -190,7 +245,8 @@ class Handler(BaseHTTPRequestHandler):
         return origin is None or origin == f"http://{self.headers.get('Host')}"
 
     def _ready_image(self, q, fn):
-        if studio is None or studio.current is None or studio.current.small_logH is None:
+        eng = cur()
+        if eng is None or eng.current is None or (getattr(eng.current, "small_logH", 1) is None and getattr(eng.current, "neg", None) is None):
             return self._send(b"", "text/plain", 409)
         try:
             self._send(fn(adjust_from(q)), "image/jpeg")
@@ -203,8 +259,21 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/":
             return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if u.path == "/negaforge":
+            return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")  # one page; it switches to NegaForge's panels by its path
+        if u.path == "/cineforge":
+            return self._send((HERE / "cine.html").read_bytes(), "text/html; charset=utf-8")  # its own page: looks to choose from, not sliders
+        if u.path == "/api/cine/look.jpg":  # id 0 is the ungraded rendering; tiles are made by the engine and only encoded here
+            eng = studios.get("cineforge"); gq = {k: q[k][0] for k in engines["cineforge"].GRADE_DEFAULTS if k in q} if eng else {}
+            b = eng.tile(int(q.get("id", ["0"])[0]), gq) if eng and eng.current else None
+            return self._send(b, "image/jpeg") if b else self._send(b"", "text/plain", 404)
+        if u.path in ("/modulebar.js", "/wheels.js"):
+            return self._send((HERE / u.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
         if u.path == "/favicon.png":
             return self._send((ROOT / "assets" / "icon_256.png").read_bytes(), "image/png")
+        if u.path == "/api/modules":
+            import modules
+            return self._json(modules.MODULES)
         if u.path == "/api/state":
             with lock:
                 return self._json(state)
@@ -214,11 +283,11 @@ class Handler(BaseHTTPRequestHandler):
             b = make_thumb(q["path"][0]) if Path(q["path"][0]).exists() else None
             return self._send(b, "image/jpeg") if b else self._send(b"", "text/plain", 404)
         if u.path == "/api/view.jpg":
-            return self._ready_image(q, studio.view if studio else None)
+            return self._ready_image(q, cur().view if cur() else None)
         if u.path == "/api/before.jpg":
-            return self._ready_image(q, studio.before if studio else None)
+            return self._ready_image(q, cur().before if cur() else None)
         if u.path == "/api/crop.jpg":
-            return self._ready_image(q, lambda a: studio.crop(a, int(q["x"][0]), int(q["y"][0]), int(q["w"][0]), int(q["h"][0]), q.get("which", ["film"])[0]))
+            return self._ready_image(q, lambda a: cur().crop(a, int(q["x"][0]), int(q["y"][0]), int(q["w"][0]), int(q["h"][0]), q.get("which", ["film"])[0]))
         self._send(b"not found", "text/plain", 404)
 
     def do_POST(self):
@@ -227,6 +296,14 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path); n = int(self.headers.get("Content-Length", 0))
         if u.path == "/api/upload":  # drag and drop: copy into a temporary inbox
             INBOX.mkdir(exist_ok=True); name = Path(parse_qs(u.query)["name"][0]).name; p = INBOX / name
+            if p.suffix.lower() not in EXT:  # read the body, keep nothing
+                left = n
+                while left > 0:
+                    c = self.rfile.read(min(1 << 20, left))
+                    if not c:
+                        break
+                    left -= len(c)
+                set_state(error=RAW_ONLY); return self._json(dict(error=RAW_ONLY), 415)
             with open(p, "wb") as f:
                 left = n
                 while left > 0:
@@ -245,14 +322,28 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/open":
             if not Path(d["path"]).is_file():
                 return self._json(dict(error="file not found"), 404)
+            if Path(d["path"]).suffix.lower() not in EXT:
+                set_state(error=RAW_ONLY); return self._json(dict(error=RAW_ONLY), 415)
             jobs.put(("open", dict(path=d["path"], physics=d.get("physics"), purge=d.get("purge", False)))); set_state(busy=True, error=None, file=Path(d["path"]).name)
             return self._json(dict(ok=True))
+        if u.path == "/api/module":
+            if d.get("id") not in ("chromeforge", "negaforge", "cineforge"):
+                return self._json(dict(error="unknown module"), 404)
+            if d["id"] != state.get("module"):
+                jobs.put(("module", dict(id=d["id"]))); set_state(busy=True, error=None)
+            return self._json(dict(ok=True))
+        if u.path in ("/api/cine/preview", "/api/cine/render"):
+            if state.get("module") != "cineforge" or cur() is None or cur().current is None:
+                return self._json(dict(error="no photo open in CineForge"), 409)
+            jobs.put(("cine_preview" if u.path.endswith("preview") else "cine_render", d)); set_state(busy=True, error=None); return self._json(dict(ok=True))
+        if u.path in ("/api/physics", "/api/export") and state.get("module") == "cineforge":
+            return self._json(dict(error="not a CineForge action"), 409)
         if u.path == "/api/physics":
-            if studio is None or studio.current is None:
+            if cur() is None or cur().current is None:
                 return self._json(dict(error="no photo open"), 409)
             jobs.put(("physics", d)); set_state(busy=True, error=None); return self._json(dict(ok=True))
         if u.path == "/api/export":
-            if studio is None or studio.current is None:
+            if cur() is None or cur().current is None:
                 return self._json(dict(error="no photo open"), 409)
             jobs.put(("export", d)); set_state(busy=True, error=None); return self._json(dict(ok=True))
         if u.path == "/api/reveal":

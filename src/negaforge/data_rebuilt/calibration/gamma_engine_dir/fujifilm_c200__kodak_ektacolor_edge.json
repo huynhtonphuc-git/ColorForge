@@ -1,0 +1,43 @@
+{
+ "film": "fujifilm_c200",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   0.98809,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.88899,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.97064
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 8.29,
+  "grey": 5.65
+ },
+ "dE00_after": {
+  "cc": 7.97,
+  "grey": 4.64,
+  "cc_max": 16.58
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

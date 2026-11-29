@@ -1,0 +1,44 @@
+{
+ "film": "fujifilm_pro_400h",
+ "paper": "kodak_portra_endura",
+ "A": [
+  [
+   1.04342,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.95525,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.03828
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 4.3,
+  "grey": 4.2
+ },
+ "dE00_after": {
+  "cc": 3.93,
+  "grey": 2.86,
+  "cc_max": 8.54
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 6.2,
+  "grey": 3.46
+ }
+}

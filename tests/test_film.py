@@ -6,7 +6,7 @@ import colour
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "src" / "colorforge"))
+ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT / "src" / "colorforge"), str(ROOT / "src" / "chromeforge")]
 import film  # noqa: E402
 from densitometry import status_a  # noqa: E402
 
@@ -135,53 +135,6 @@ def test_dng_and_jxl_roundtrip(tmp_path):
     assert back.dtype == np.uint16 and np.abs(back / 65535.0 - output.srgb_oetf(p3)).max() < 2e-5  # lossless
 
 
-def test_ai_micro_contrast_obeys_the_ai_rule():
-    """Only high-frequency brightness may come from the model: broad areas unchanged, field is a single brightness channel, flat areas stay flat."""
-    import cv2, enhance
-    yy, xx = np.mgrid[0:300, 0:420]; img = np.stack([0.05 + xx / 420 * 0.5, 0.08 + yy / 300 * 0.3, 0.2 * np.ones_like(xx, float)], -1).astype(np.float32)
-    img[100:200, 150:280] *= 2.5; img[230:280, 30:90] = np.float32([0.5, 0.1, 0.05])
-    m = enhance.MicroContrast(); assert "openvino" in m.backend or "torch" in m.backend
-    d = m(img, 8.82); assert d.shape == img.shape[:2] and np.abs(d).max() <= enhance.CLIP_LOG + 1e-6
-    assert np.abs(cv2.GaussianBlur(d, (0, 0), 16)).max() < 0.01, np.abs(cv2.GaussianBlur(d, (0, 0), 16)).max()  # low frequencies stay with the physics
-    assert np.abs(d[20:80, 300:400]).max() < 0.01, np.abs(d[20:80, 300:400]).max()  # a smooth gradient gets no invented texture
-
-
-def test_ai_micro_contrast_only_raises_contrast():
-    """It must add to the photo's local contrast, never smooth it: the detail field goes the same way as the input's own fine detail."""
-    import cv2, enhance
-    rng = np.random.default_rng(1); n = cv2.GaussianBlur(rng.standard_normal((320, 320)).astype(np.float32), (0, 0), 1.5); n = n / n.std()
-    Y = 0.25 * 10 ** (0.08 * n); img = np.stack([Y, Y, Y], -1).astype(np.float32); img[120:200, 120:200] *= 3
-    d = enhance.MicroContrast()(img, 8.82); L = np.log10(Y * np.where((np.arange(320)[:, None] >= 120) & (np.arange(320)[:, None] < 200) & (np.arange(320)[None, :] >= 120) & (np.arange(320)[None, :] < 200), 3, 1))
-    hp = lambda a: a - cv2.GaussianBlur(a.astype(np.float32), (0, 0), 40 / 8.82); a, b = hp(L)[20:-20, 20:-20], d[20:-20, 20:-20]
-    assert (a * b).mean() > 0 and (a + 0.6 * b).std() > a.std(), ((a * b).mean(), (a + 0.6 * b).std(), a.std())
-
-
-def test_ai_gpu_agrees_with_cpu():
-    """The Iris Xe driver once returned wrong numbers with no error: an available GPU must give the CPU's detail, or MicroContrast must have refused it."""
-    import cv2, enhance
-    rng = np.random.default_rng(2); n = cv2.GaussianBlur(rng.standard_normal((300, 420)).astype(np.float32), (0, 0), 2); n /= n.std()
-    img = (0.25 * 10 ** (0.1 * n))[..., None].repeat(3, -1).astype(np.float32); img[..., 0] *= 1.3
-    cpu = enhance.MicroContrast("CPU"); gpu = enhance.MicroContrast("GPU")
-    if gpu.cm is None:
-        assert "failed" in gpu.backend or "openvino" in gpu.backend
-        return
-    a, b = cpu(img, 8.82), gpu(img, 8.82); assert np.corrcoef(a.ravel(), b.ravel())[0, 1] > 0.95 and abs(b.std() / a.std() - 1) < 0.1, (np.corrcoef(a.ravel(), b.ravel())[0, 1], a.std(), b.std())
-
-
-def test_tonal_enhancement_keeps_flats_and_avoids_halos():
-    """Same gain on all channels, nothing on flats, no halo at a big edge, about k more contrast on faint local detail."""
-    import restore, cv2
-    run = lambda L: np.log10(restore.apply_detail(10 ** L, restore.tone_detail(10 ** L, 8.82)))
-    flat = np.full((200, 200, 3), -0.8, np.float32); assert np.abs(run(flat) - flat).max() < 1e-3
-    step = np.full((400, 800, 3), -1.5, np.float32); step[:, 400:] = 0.0  # 1.5 log units: a big edge, where halos would show
-    out = run(step)[200, :, 1]
-    assert abs(out[20] + 1.5) < 0.02 and abs(out[780]) < 0.02  # far from the edge, nothing moves
-    assert out[:400].min() > -1.5 - 0.03 and out[400:].max() < 0.03, (out[:400].min(), out[400:].max())  # no halo at the step
-    rng = np.random.default_rng(0); tex = cv2.GaussianBlur(rng.standard_normal((400, 400)).astype(np.float32), (0, 0), 12)[..., None].repeat(3, -1); tex = tex / tex.std() * 0.05 - 0.8
-    assert 1.15 < run(tex).std() / tex.std() < 1.4
-    col = np.float32([0.5, 0.2, 0.1]) * 10 ** tex; g = restore.apply_detail(col, restore.tone_detail(col, 8.82)); assert np.abs(g[..., 0] / g[..., 2] - 5).max() < 1e-3  # colour ratios stay
-
-
 def test_phone_blur_removal_keeps_level_and_sharpens():
     import acutance2, restore
     H, W = 256, 256; img = np.full((H, W, 3), 0.2, np.float32); assert np.abs(restore.remove_phone_blur(img, 8.82, acutance2.REDMI_TURBO4PRO) - img).max() < 2e-3
@@ -189,14 +142,33 @@ def test_phone_blur_removal_keeps_level_and_sharpens():
     assert np.diff(out[120:136]).max() > 0.4 / 3 and abs(out[40] - 0.2) < 0.01 and abs(out[216] - 0.6) < 0.02
 
 
-def test_enhancement_only_for_low_bit_input():
-    import route
-    plan = lambda **k: route.plan(dict(source_class="raw-own", make="Xiaomi", raw=dict(bits=10), **k))["ai_enhancement"]
-    assert plan() is True
-    assert route.plan(dict(source_class="raw-own", make="Canon", raw=dict(bits=14)))["ai_enhancement"] is False  # enough bits
-    assert route.plan(dict(source_class="raw-linear-dng", make="Xiaomi", raw=dict(bits=10)))["ai_enhancement"] is False  # stacked
-    assert route.plan(dict(source_class="hdr-gainmap"))["ai_enhancement"] is False and route.plan(dict(source_class="encoded-float"))["ai_enhancement"] is False
-    assert route.plan(dict(source_class="sdr"))["ai_enhancement"] is True
+def test_input_is_raw_only_and_denoise_follows_one_rule(tmp_path):
+    """User decision 2026-11-15: raw files only; phone raw always gets AI denoise; camera raw only when noisy; clean camera raw never loads the model."""
+    import ingest, route
+    for name in ("a.jpg", "a.jxl", "a.png", "a.tif"):
+        f = tmp_path / name; f.write_bytes(b"x")
+        with pytest.raises(ValueError, match="raw files only"):
+            ingest.load_scene(f)
+    calls = []; model = lambda: (lambda cfa, pat, S, O, strength: (calls.append(strength) or (cfa, np.zeros(1, np.float16), dict(model="m", strength=strength)))); cfa = np.zeros((4, 4), np.float32)
+    clean, noisy = (1e-5, 1e-8), (2e-3, 1e-6); assert route.denoise_strength(*clean)[1] > route.CAMERA_AI_SNR > route.denoise_strength(*noisy)[1]
+    boom = lambda: (_ for _ in ()).throw(AssertionError("model loaded for a clean camera raw"))
+    _, _, info = route.auto_denoiser(boom, False)(cfa, [0, 1, 1, 2], *clean); assert info["model"] is None and info["strength"] is None and "stays off" in info["rule"]
+    _, _, info = route.auto_denoiser(model, False)(cfa, [0, 1, 1, 2], *noisy); assert info["model"] == "m" and "switched on" in info["rule"] and len(calls) == 1
+    _, _, info = route.auto_denoiser(model, True)(cfa, [0, 1, 1, 2], *clean); assert info["model"] == "m" and "always" in info["rule"] and len(calls) == 2
+    assert route.is_phone("Xiaomi") and route.is_phone("samsung") and not route.is_phone("SONY") and not route.is_phone(None)
+    assert "ai_enhancement" not in route.plan(dict(source_class="raw-own", make="Xiaomi", raw=dict(bits=10)))
+
+
+def test_phone_lens_opcodes():
+    """The DNG's own lens data: identity does nothing; FixVignetteRadial brightens corners by its polynomial; WarpRectilinear moves pixels by its radial factor and keeps the size."""
+    import cf_dng
+    H, W = 120, 160; img = np.full((H, W, 3), 0.5, np.float32); ident = dict(id=1, coeffs=(1.0, 0, 0, 0, 0, 0), center=(0.5, 0.5))
+    out, rep = cf_dng.apply_lens_opcodes(img, [ident]); assert out is img and not rep["applied"] and "nothing to correct" in rep["reason"]
+    out, rep = cf_dng.apply_lens_opcodes(img, []); assert not rep["applied"] and "no lens data" in rep["reason"]
+    out, rep = cf_dng.apply_lens_opcodes(img, [dict(id=3, k=(0.5, 0, 0, 0, 0), center=(0.5, 0.5))]); assert rep["vignetting"] and abs(out[0, 0, 1] / 0.5 - 1.5) < 1e-3 and abs(out[H // 2, W // 2, 1] / 0.5 - 1) < 1e-3
+    ramp = np.repeat(np.linspace(0, 1, W, dtype=np.float32)[None, :, None], H, 0).repeat(3, 2)
+    out, rep = cf_dng.apply_lens_opcodes(ramp, [dict(id=1, coeffs=(0.9, 0, 0, 0, 0, 0), center=(0.5, 0.5))]); assert rep["geometry"] and out.shape == ramp.shape
+    x = W // 2 + 40; want = ramp[0, int(round((W - 1) / 2 + 0.9 * (x - (W - 1) / 2))), 0]; assert abs(out[H // 2, x, 0] - want) < 0.01
 
 
 def test_noise_estimate_finds_known_noise():
@@ -246,17 +218,15 @@ def test_every_card_has_a_sound_stock():
         dp = [int(np.argmax(st.dye[:, c])) for c in range(3)]; assert dp[0] > dp[1] > dp[2], (fid, dp)  # cyan, magenta, yellow dyes
 
 
-def test_oil_colour_keeps_greys_and_deepens_dark_colour(k64):
-    """Colour depth: greys unchanged; colours purer, more so where there is more dye. Layer thickness: none on neutral areas, and brightness holds on average."""
-    import oil
-    st, view, _ = k64; lamp = colour.sd_blackbody(3200, film.SHAPE).values; a = film.bake_lut(st, lamp, viewing=None); b = film.bake_lut(st, lamp, viewing=None, depth=0.3); look = lambda L, l: film.apply_lut_cpu(np.array([[L]], np.float32), l, "bt2020")[0, 0]
-    for g in (-1.6, -1.0, -0.5):
-        assert np.abs(look([g, g, g], b) - look([g, g, g], a)).max() < 0.005, g
-    sat = lambda c: (c.max() - c.min()) / max(c.max(), 1e-6); dark, light = [-0.7, -1.6, -1.6], [0.0, -0.6, -0.6]
-    assert sat(look(dark, b)) > sat(look(dark, a)) and look(dark, b).max() > 0
-    gain = lambda L: float(np.linalg.norm(look(L, b) - look(L, a)) / max(np.linalg.norm(look(L, a)), 1e-6)); assert gain(dark) > gain(light), (gain(dark), gain(light))
-    grey = np.full((300, 300, 3), -0.8, np.float32); assert np.abs(oil.layer_thickness(grey, 8.82)).max() < 1e-5
-    yy = np.linspace(0, 6.28 * 4, 300)[None, :].repeat(300, 0).astype(np.float32); col = np.stack([-0.6 + 0.2 * np.sin(yy), -1.2 - 0.2 * np.sin(yy), -1.2 * np.ones_like(yy)], -1); d = oil.layer_thickness(col, 40.0); assert np.abs(d).max() > 0.01 and np.abs(d.mean(-1)).max() < 0.1
+def test_colour_wheels_keep_greys_off_zone_and_tint_their_zone():
+    """Shared wheels: all at 0 = untouched; a shadow wheel tints shadows toward its hue and leaves highlights almost alone; zero mean."""
+    import wheels
+    h = np.array([[[-1.0, -1.0, -1.0], [0.6, 0.6, 0.6]]], np.float32); z = dict(highlights=(0.6, 0.35), midtones=(0.0, 0.35), shadows=(-0.9, 0.4))
+    assert wheels.apply(h, 0.0, {}, z, 0.12) is h
+    out = wheels.apply(h, 0.0, dict(sh_hue=0.0, sh_amt=100.0), z, 0.12); d = out - h
+    assert d[0, 0, 0] > 0.1 and d[0, 0, 1] < 0 and abs(d[0, 0].sum()) < 1e-5  # red, zero mean
+    assert np.abs(d[0, 1]).max() < 1e-3
+    blue = wheels.apply(h, 0.0, dict(sh_hue=240.0, sh_amt=50.0), z, 0.12) - h; assert np.argmax(blue[0, 0]) == 2
 
 
 def test_graded_cards_keep_the_film_and_have_their_own_table():

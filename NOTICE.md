@@ -1,5 +1,7 @@
 # Third-party notices
 
+ColorForge is published for research use only; see [LICENSE](LICENSE).
+
 ColorForge's own code and data are under [LICENSE](LICENSE). These parts keep their own terms.
 
 ## Included in this repository
@@ -10,9 +12,11 @@ ColorForge's own code and data are under [LICENSE](LICENSE). These parts keep th
 | Real-ESRGAN Compact weights | `third_party/RealESRGAN_compact/realesr-general-x4v3.pth` | BSD-3-Clause, see `third_party/RealESRGAN_compact/LICENSE` | Xintao Wang et al. |
 | Digitised curves for Velvia 50, Provia 100F, Ektachrome 100D | `data/stocks/*_sheet.cfstock.json` | MIT | spectral_film_lut, Jan Lohse, https://github.com/JanLohse/spectral_film_lut |
 
-The network definitions in `src/colorforge/denoise.py` and `src/colorforge/enhance.py` are re-implementations of those projects' published architectures, so these notices and licences also apply to those parts. Those definitions were changed from the originals only in form, to load the same published weights. Neither project endorses ColorForge. The AI models' terms are their own, and the ColorForge licence doesn't change them.
+The network definitions in `src/colorforge/denoise.py` and `src/chromeforge/enhance.py` are re-implementations of those projects' published architectures, so these notices and licences also apply to those parts. Those definitions were changed from the originals only in form, to load the same published weights. Neither project endorses ColorForge. The AI models' terms are their own, and the ColorForge licence doesn't change them.
 
 ## Installed separately, not included
+
+- CineForge's optional vision models, fetched by the user: Depth Anything V2 Small (Apache-2.0, Yang et al., NeurIPS 2024) and SigLIP 2 base (Apache-2.0, Google). `env/export_depth.py` and `env/export_embedder.py` convert them to OpenVINO.
 
 Python packages listed in `requirements.txt` keep their own licences, including PyTorch, OpenVINO, NumPy, SciPy, OpenCV, colour-science, rawpy (LibRaw), lensfunpy (Lensfun, LGPL-3 library; CC BY-SA 3.0 database), wgpu-py, Pillow, imagecodecs, tifffile, ExifRead and Numba.
 

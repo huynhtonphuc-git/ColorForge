@@ -1,0 +1,40 @@
+{
+ "film": "fujifilm_c200",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.91983,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.83069,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.82946
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.19,
+  "grey": 4.51
+ },
+ "dE00_after": {
+  "cc": 6.84,
+  "grey": 2.72,
+  "cc_max": 14.01
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

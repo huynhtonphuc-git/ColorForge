@@ -1,0 +1,40 @@
+{
+ "film": "kodak_ultramax_400",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "b": [
+  -0.01707,
+  -0.03965,
+  -0.03976
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.63,
+  "grey": 4.45
+ },
+ "dE00_after": {
+  "cc": 4.54,
+  "grey": 1.96,
+  "cc_max": 8.18
+ },
+ "source_disagreement": {
+  "cc": 7.16,
+  "grey": 4.33
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "film": "kodak_vision3_500t",
+ "paper": "kodak_2393",
+ "A": [
+  [
+   0.70564,
+   0.40401,
+   0.01469
+  ],
+  [
+   -0.10797,
+   1.24236,
+   0.07983
+  ],
+  [
+   0.05562,
+   -0.26073,
+   1.43315
+  ]
+ ],
+ "b": [
+  -0.00916,
+  -0.0509,
+  -0.07888
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.7,
+  "grey": 4.72
+ },
+ "dE00_after": {
+  "cc": 2.96,
+  "grey": 2.03,
+  "cc_max": 6.4
+ },
+ "source_disagreement": {
+  "cc": 8.54,
+  "grey": 3.81
+ }
+}

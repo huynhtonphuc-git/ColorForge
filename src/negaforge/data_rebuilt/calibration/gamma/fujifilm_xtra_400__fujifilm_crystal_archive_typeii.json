@@ -1,0 +1,43 @@
+{
+ "film": "fujifilm_xtra_400",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.93421,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.85204,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.74484
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.41,
+  "grey": 4.36
+ },
+ "dE00_after": {
+  "cc": 5.59,
+  "grey": 2.19,
+  "cc_max": 11.71
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

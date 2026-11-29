@@ -1,0 +1,43 @@
+{
+ "film": "kodak_portra_800",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   1.07505,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.885,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.88891
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.47,
+  "grey": 5.95
+ },
+ "dE00_after": {
+  "cc": 5.32,
+  "grey": 3.63,
+  "cc_max": 10.24
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

@@ -1,0 +1,48 @@
+{
+ "film": "kodak_gold_200",
+ "paper": "kodak_portra_endura",
+ "A": [
+  [
+   1.11953,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.91563,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.92092
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 0.9082,
+  "spectral_film_lut": 0.0918
+ },
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak vector data sheets), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.94,
+  "grey": 4.62
+ },
+ "dE00_after": {
+  "cc": 6.18,
+  "grey": 2.47,
+  "cc_max": 12.79
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.14,
+  "grey": 3.82
+ }
+}

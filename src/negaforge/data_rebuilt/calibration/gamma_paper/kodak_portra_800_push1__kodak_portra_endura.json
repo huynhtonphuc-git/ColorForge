@@ -1,0 +1,36 @@
+{
+ "film": "kodak_portra_800_push1",
+ "paper": "kodak_portra_endura",
+ "A": [
+  [
+   1.04217,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.91586,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.99499
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "scope": "per paper: one contrast set for every film on this paper",
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak/Fuji vector data sheets), fitted jointly over all films on this paper by ColorForge",
+ "dE00_before": {
+  "cc": 6.67,
+  "grey": 2.97
+ },
+ "dE00_after": {
+  "cc": 6.69,
+  "grey": 2.62
+ }
+}

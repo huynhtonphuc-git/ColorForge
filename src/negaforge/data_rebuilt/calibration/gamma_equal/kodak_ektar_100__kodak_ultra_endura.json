@@ -1,0 +1,40 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.79454,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.65773,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.88653
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 9.6,
+  "grey": 6.32
+ },
+ "dE00_after": {
+  "cc": 7.87,
+  "grey": 3.69,
+  "cc_max": 20.38
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

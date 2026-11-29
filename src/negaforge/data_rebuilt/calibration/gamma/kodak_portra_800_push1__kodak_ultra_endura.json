@@ -1,0 +1,43 @@
+{
+ "film": "kodak_portra_800_push1",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.80595,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.75551,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.98971
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.67,
+  "grey": 5.84
+ },
+ "dE00_after": {
+  "cc": 6.55,
+  "grey": 3.72,
+  "cc_max": 12.61
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

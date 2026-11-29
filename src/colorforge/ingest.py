@@ -1,4 +1,6 @@
-"""Universal input: any supported file -> CF-Scene (scene-linear BT.2020 D65 float32) + capture report.
+"""Universal input, shared by every module: a raw file -> CF-Scene (scene-linear BT.2020 D65 float32) + capture report.
+
+Raw only (user decision 2026-11-15): phone and camera raw. JPEG, JPEG XL and other encoded files are refused until a later update; their decoders stay below, behind ACCEPT_ENCODED.
 
 Route by content, not only by extension:
   mosaic DNG with lossless-JPEG tiles and a 2x2 Bayer pattern -> cf_dng (own decoder, GainMaps, NoiseProfile, PMRID denoise)
@@ -22,9 +24,12 @@ from PIL import Image, ImageCms
 
 import output
 import camera_raw
+import route
 from cf_dng import XYZ_TO_BT2020, to_cf_scene
 
 Image.MAX_IMAGE_PIXELS = None
+ACCEPT_ENCODED = False  # JPEG, JPEG XL, PNG, TIFF, WebP: off for now
+RAW_ONLY_MESSAGE = "ColorForge takes raw files only for now: phone raw or camera raw (DNG, ARW, CR3, NEF, RAF...). JPEG and JPEG XL will come back in a later update."
 RAW_EXT = {".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".raf", ".orf", ".rw2", ".rwl", ".pef", ".3fr", ".fff", ".iiq", ".srw", ".x3f", ".erf", ".mrw", ".kdc", ".dcr"}
 BT2020_PRIM = [(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)]
 
@@ -138,25 +143,31 @@ def _encoded(path, data):
     return _to_scene(_srgb_to_linear(np.asarray(im, np.float32) / 255)), rep
 
 
-def load_scene(path, denoiser=None, lens=True):
-    """Returns img (H,W,3 float32 scene-linear BT.2020 D65), report dict."""
+def load_scene(path, denoiser=None, lens=True, model=None):
+    """Returns img (H,W,3 float32 scene-linear BT.2020 D65), report dict.
+    model: zero-argument function returning the loaded raw denoiser; the shared rule in route.auto_denoiser decides whether it runs (phone: always; camera: only when noisy).
+    denoiser: an explicit callable (cfa01, pattern, S, O) for research scripts; it overrides the rule. Neither: no denoise."""
     path = Path(path); suf = path.suffix.lower()
+    if suf not in RAW_EXT and not ACCEPT_ENCODED:
+        raise ValueError(RAW_ONLY_MESSAGE)
     if suf in RAW_EXT:
-        make, model = _exif(path)
+        make, model_name = _exif(path)
+        if denoiser is None and model is not None:
+            denoiser = route.auto_denoiser(model, route.is_phone(make or camera_raw.exif_info(path)["make"]))
         if suf == ".dng" and _is_own_dng(path):
-            img, rep, _, _ = to_cf_scene(str(path), denoiser)
-            rep.update(source_class="raw-own", scene_estimated=False, phone_profile=phone_profile(rep.get("make") or make, rep.get("model") or model))
+            img, rep, _, _ = to_cf_scene(str(path), denoiser, lens)
+            rep.update(source_class="raw-own", scene_estimated=False, phone_profile=phone_profile(rep.get("make") or make, rep.get("model") or model_name))
             return img, rep
         try:
             cam = camera_raw.load(path, denoiser, lens)
             if cam is not None:
                 img, rep = cam
-                return img, dict(rep, make=rep.get("make") or make, model=rep.get("model") or model, source_class="raw-camera", scene_estimated=False, phone_profile=phone_profile(rep.get("make") or make, rep.get("model") or model))
+                return img, dict(rep, make=rep.get("make") or make, model=rep.get("model") or model_name, source_class="raw-camera", scene_estimated=False, phone_profile=phone_profile(rep.get("make") or make, rep.get("model") or model_name))
             img, info = _libraw(path)
         except rawpy.LibRawError:  # e.g. DNG 1.7 LinearRaw with JPEG XL
             img, info = _linear_dng(path)
             return img, dict(info, file=path.name, source_class="raw-linear-dng", scene_estimated=False, phone_profile=phone_profile(info["make"], info["model"]))
-        return img, dict(file=path.name, make=make, model=model, source_class="raw-libraw", scene_estimated=False, phone_profile=phone_profile(make, model), libraw=info,
+        return img, dict(file=path.name, make=make, model=model_name, source_class="raw-libraw", scene_estimated=False, phone_profile=phone_profile(make, model_name), libraw=info,
                          note="Non-Bayer sensor: LibRaw's linear XYZ, camera white balance; no AI denoise or lens correction on this path")
     data = path.read_bytes(); img, rep = _encoded(path, data); rep.update(file=path.name, phone_profile=None)
     return img, rep

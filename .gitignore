@@ -12,6 +12,12 @@
 !/src/
 /src/*
 !/src/colorforge/
+!/src/chromeforge/
+!/src/cineforge/
+!/src/negaforge/
+/src/negaforge/data_mix/
+/src/negaforge/data_rebuilt/profiles_before_*/
+!/src/reversalforge/
 !/src/colorforge_app/
 
 !/data/
@@ -37,10 +43,13 @@
 /env/*
 !/env/setup.bat
 !/env/run_colorforge.bat
+!/env/export_depth.py
+!/env/export_embedder.py
 
 !/tests/
 /tests/*
 !/tests/test_film.py
+!/tests/cineforge_engine_tests/
 
 !/third_party/
 /third_party/*

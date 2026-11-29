@@ -1,0 +1,48 @@
+{
+ "film": "kodak_vision3_250d",
+ "paper": "kodak_2383",
+ "A": [
+  [
+   1.29661,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.82606,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.7596
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 0.9354,
+  "spectral_film_lut": 0.0646
+ },
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak vector data sheets), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.93,
+  "grey": 10.72
+ },
+ "dE00_after": {
+  "cc": 6.33,
+  "grey": 3.47,
+  "cc_max": 16.22
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 8.13,
+  "grey": 3.85
+ }
+}

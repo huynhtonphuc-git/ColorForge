@@ -1,0 +1,40 @@
+{
+ "film": "fujifilm_pro_400h",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.80502,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.71751,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.06752
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 8.69,
+  "grey": 8.22
+ },
+ "dE00_after": {
+  "cc": 6.19,
+  "grey": 4.38,
+  "cc_max": 13.15
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

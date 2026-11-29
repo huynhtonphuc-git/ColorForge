@@ -1,0 +1,48 @@
+{
+ "film": "kodak_portra_400",
+ "paper": "kodak_endura_premier",
+ "A": [
+  [
+   0.91218,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.77987,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.89948
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 0.9164,
+  "spectral_film_lut": 0.0836
+ },
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak vector data sheets), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.51,
+  "grey": 4.85
+ },
+ "dE00_after": {
+  "cc": 6.56,
+  "grey": 2.48,
+  "cc_max": 14.12
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.65,
+  "grey": 3.55
+ }
+}
