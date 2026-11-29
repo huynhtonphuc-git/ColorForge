@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ColorForge v1.0 · CineForge</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Same tokens and top bar as index.html; the accent here is the cine blue. The page applies no image effect: tiles are shown as the engine made them. */
+:root{
+  --bg:#0d0c0b;--panel:#151311;--panel2:#1c1916;--line:#2b2723;--line2:#3a342e;
+  --text:#ece5d8;--muted:#978e81;--faint:#655e54;
+  --amber:#f4a630;--amber2:#ffcf7a;--red:#e4572e;--green:#7fc77a;--cine:#49b6c9;--cine2:#9fdce8;
+  --ui:Bahnschrift,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.4 var(--ui);overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--cine);outline-offset:2px}
+.app{display:grid;height:100vh;grid-template:50px minmax(0,1fr) 112px/clamp(220px,22vw,300px) minmax(0,1fr) clamp(210px,21vw,290px);grid-template-areas:"top top top" "left stage right" "strip strip right"}
+.top{grid-area:top;display:flex;align-items:center;gap:26px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:.2px}
+.brand b{font-weight:600}.brand span{color:var(--muted);font-weight:300}
+.mark{width:26px;height:26px;position:relative;isolation:isolate}
+.mark i{position:absolute;width:15px;height:15px;border-radius:50%;mix-blend-mode:screen}
+.mark i:nth-child(1){left:0;top:0;background:#e4572e}.mark i:nth-child(2){right:0;top:0;background:#7fc77a}.mark i:nth-child(3){left:5.5px;bottom:0;background:#4a78d8}
+.modules{display:flex;gap:2px;background:var(--bg);padding:3px;border-radius:9px;border:1px solid var(--line)}
+.modules button{padding:5px 14px;border-radius:6px;color:var(--faint);display:flex;gap:7px;align-items:center}
+.modules button em{font:normal 9px var(--mono);color:var(--faint);border:1px solid var(--line2);border-radius:3px;padding:0 3px;text-transform:uppercase}
+.modules button.on{background:var(--panel2);color:var(--cine2);box-shadow:inset 0 0 0 1px #24535c}
+.modules button[disabled]{cursor:not-allowed}
+.spacer{flex:1}
+.device{display:flex;align-items:center;gap:8px;color:var(--muted);font:11px var(--mono)}
+.lamp{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.lamp.ok{background:var(--green);box-shadow:0 0 8px #7fc77a88}
+.lamp.run{background:var(--amber);box-shadow:0 0 10px var(--amber);animation:pulse 1s infinite}
+.lamp.err{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+
+.side{background:var(--panel);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.left{grid-area:left;border-right:1px solid var(--line)}
+.right{grid-area:right;border-left:1px solid var(--line);display:flex;flex-direction:column}
+.sec{padding:14px 15px 15px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 11px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--muted)}
+.sec h3 i{font:normal 10px var(--mono);width:17px;height:17px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--cine)}
+.btn{display:block;width:100%;padding:8px 10px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);text-align:center}
+.btn:hover{border-color:var(--cine);color:var(--cine2)}
+.btn[disabled]{color:var(--faint);cursor:not-allowed;border-color:var(--line)}
+.btn.due{border-color:var(--cine);color:var(--cine2);box-shadow:0 0 0 1px #24535c inset}
+.note{color:var(--faint);font-size:11px;margin:8px 0 0;line-height:1.4}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:11px 0 0;font-size:12px}
+.facts dt{color:var(--faint)}.facts dd{margin:0;font-family:var(--mono);font-size:11px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 5px;font-size:12px}.row output{font:11px var(--mono);color:var(--cine2)}
+input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
+.seg{display:flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:2px;margin-bottom:12px;gap:2px}
+.seg button{flex:1 1 auto;padding:4px 7px;border-radius:5px;color:var(--muted);font-size:11.5px;white-space:nowrap}.seg button.on{background:var(--panel2);color:var(--cine2)}
+.parts{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.parts li{display:grid;grid-template-columns:10px 1fr;gap:2px 8px;align-items:start;font-size:12px}
+.parts .lamp{margin-top:5px}.parts small{grid-column:2;color:var(--faint);font-size:11px;line-height:1.35;overflow-wrap:anywhere}.parts small.miss{color:var(--amber2)}.parts code{font:10px var(--mono);user-select:text}
+
+/* stage: the look chosen next to the ungraded rendering, then every look as a tile */
+.stage{grid-area:stage;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:#080808}
+.pair{flex:1 1 0;min-height:0;display:flex;gap:10px;padding:12px 12px 8px}
+.pane{flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.pane .pic{flex:1 1 0;min-height:0;position:relative;background:#000}
+.pane img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.cap{flex:none;background:#12100e;border-top:1px solid var(--line);padding:6px 10px 7px;min-height:46px}
+.cap b{display:block;font-weight:500;font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cap small{display:block;color:#b5ab9c;font-size:11.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane.sel .cap b{color:var(--cine2)}
+.tiles{flex:none;display:flex;justify-content:center;gap:8px;padding:0 12px 12px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.tile{flex:1 1 0;min-width:160px;max-width:min(300px,26vh);display:flex;flex-direction:column;text-align:left;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
+.tile img{width:100%;aspect-ratio:var(--ar,1.5);object-fit:contain;background:#000;display:block}
+.tile .cap{min-height:64px;flex:1}.tile .cap b{font-size:12px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.tile .cap small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tile:hover{border-color:var(--line2)}
+.tile.on{border-color:var(--cine);box-shadow:0 0 0 1px var(--cine)}
+.tile.on .cap{background:#0f1b1e}.tile.on .cap b{color:var(--cine2)}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.tag{font:9.5px var(--mono);padding:1px 5px;border-radius:3px;border:1px solid var(--line2);color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.tag.rec{color:var(--cine2);border-color:#24535c}.tag.done{color:var(--green);border-color:#3f5f3d}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
+.empty h2{margin:0 0 6px;font-weight:400;font-size:21px;color:var(--text)}.empty p{margin:0 0 12px}.empty small{color:var(--faint);display:block;max-width:520px;line-height:1.5}
+.app.drag .stage{outline:2px dashed var(--cine);outline-offset:-8px}
+.work{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;gap:9px;align-items:center;padding:7px 14px;border-radius:9px;background:#100e0cf2;border:1px solid #24535c;z-index:5;white-space:nowrap}
+.work small{color:var(--muted);font-family:var(--mono);font-size:10.5px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:70%;padding:8px 13px;border-radius:8px;background:#34140c;border:1px solid var(--red);color:#ffc9b8;z-index:6;user-select:text}
+
+.out{display:grid;gap:6px}
+.out button{display:flex;gap:9px;align-items:center;text-align:left;padding:7px 9px;border-radius:7px;border:1px solid var(--line)}
+.out button i{width:12px;height:12px;border-radius:50%;border:1px solid var(--line2);flex:none}
+.out button.on{border-color:#24535c;background:var(--panel2)}.out button.on i{background:var(--cine);border-color:var(--cine)}
+.out b{display:block;font-weight:500}.out small{display:block;color:var(--faint);font-size:11px}
+.chosen{margin:0 0 10px;padding:8px 10px;border-radius:7px;background:var(--bg);border:1px solid var(--line);font-size:12px;line-height:1.4}.chosen b{color:var(--cine2);font-weight:500}
+.render{margin-top:10px;width:100%;padding:10px;border-radius:8px;background:linear-gradient(#63c8da,#3a9fb3);color:#04181c;font-weight:600;font-size:13.5px}
+.render:hover{filter:brightness(1.08)}.render[disabled]{background:var(--line);color:var(--faint);cursor:not-allowed;filter:none}
+.done{margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere;user-select:text}.done b{color:var(--text);font-weight:500}
+.done ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:7px}
+.link{color:var(--cine2);text-decoration:underline;font-size:11px}
+
+.strip{grid-area:strip;position:relative;background:#050505;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.reel{display:flex;gap:3px;height:100%;padding:13px 8px;width:max-content;align-items:stretch;position:relative;min-width:100%}
+.fr{position:relative;height:100%;min-width:70px;background:#17140f;flex:none;opacity:.72;transition:opacity .12s;overflow:hidden}
+.fr:hover{opacity:1}.fr.on{opacity:1;outline:2px solid var(--cine);outline-offset:-2px;z-index:1}
+.fr img{height:100%;display:block}.fr span{position:absolute;left:0;right:0;bottom:0;padding:1px 3px;font:9px var(--mono);color:#d9eef2;background:#000c;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wheels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.wheel{display:grid;gap:3px;justify-items:center;font-size:10.5px;color:var(--muted)}
+.wheel canvas{width:100%;max-width:84px;aspect-ratio:1;cursor:crosshair;touch-action:none;border-radius:50%}
+.wheel small{font:9.5px var(--mono);color:var(--faint)}
+.lbl2{font-size:11.5px;color:var(--muted);margin:2px 0 4px}
+.sec h3 .rst{margin-left:auto;font:10px var(--mono);color:var(--faint);text-transform:none;letter-spacing:0}.sec h3 .rst:hover{color:var(--cine2)}
+.row.moved output{color:var(--amber2)}
+.gap{flex:none;display:flex;align-items:center;font:9.5px var(--mono);color:var(--cine2);writing-mode:vertical-rl;transform:rotate(180deg);padding:0 5px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v1.0</small></div></div>
+    <nav class="modules" aria-label="Modules"></nav>
+    <script src="/modulebar.js"></script>
+    <script src="/wheels.js"></script>
+    <div class="spacer"></div>
+    <div class="device"><span class="lamp" id="devLamp"></span><span id="devName">starting</span></div>
+  </header>
+
+  <aside class="side left">
+    <section class="sec"><h3><i>1</i>Photo</h3>
+      <button class="btn" id="browse">Open photo…</button>
+      <div id="inputInfo"><p class="note">Raw files only: phone raw or camera raw (DNG, ARW, CR3, NEF, RAF...). Or drop a file on the stage.</p></div>
+    </section>
+    <section class="sec"><h3><i>2</i>Looks</h3>
+      <div class="row"><span>Strength</span><output id="strV">100%</output></div>
+      <input type="range" id="str" min="0" max="100" step="5" value="100" aria-label="Strength of every stylistic move">
+      <div class="row"><span>Light</span><output id="tonV"></output></div>
+      <div class="seg" id="tonal" role="group" aria-label="How the light is read"></div>
+      <div class="row"><span>Film colours</span><output id="nfV">2</output></div>
+      <div class="seg" id="nfilm" role="group" aria-label="Number of film colour looks"></div>
+      <button class="btn" id="rerun" disabled>Solve the looks again</button>
+      <p class="note" id="optNote">The engine measures the photo and solves each look for it, in about 11 seconds. These three settings are the engine's own; changing one means solving again. There are no per-look sliders: a solved look is rendered as it is.</p>
+    </section>
+    <section class="sec" style="border-bottom:0"><h3>Engine parts</h3><ul class="parts" id="parts"></ul>
+      <p class="note">The models only measure the photo. Fixed operators do the grading: tone, colour separation and clean highlights. No blur, glow or vignette.</p></section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div class="empty" id="empty"><div><h2 id="emptyT">Drop a photo on the stage</h2><p id="emptyP">Or pick a frame from the strip below</p><small>Photo in → about five small looks → pick one → that look is rendered at full size. The expensive render happens once, for the look you chose.</small></div></div>
+    <div class="pair" id="pair" hidden>
+      <div class="pane"><div class="pic"><img id="neutral" alt="Ungraded rendering" draggable="false"></div><div class="cap"><b>Original</b><small>The ungraded rendering of this photo</small></div></div>
+      <div class="pane sel"><div class="pic"><img id="big" alt="Selected look" draggable="false"></div><div class="cap"><b id="bigL"></b><small id="bigN"></small></div></div>
+    </div>
+    <div class="tiles" id="tiles" hidden role="radiogroup" aria-label="Looks"></div>
+    <div class="work" id="work" hidden><span class="lamp run"></span><span id="workMsg"></span><small id="workTime"></small></div>
+    <div class="toast" id="toast" hidden role="alert"></div>
+  </main>
+
+  <aside class="side right">
+    <section class="sec"><h3><i>3</i>Calibrate<button class="rst" id="gradeReset">reset</button></h3><div id="calibrate"></div>
+      <p class="note">Your own grade on the chosen look, after the engine: in linear light about 18 % grey. All at 0 = the engine's look. The Original pane stays ungraded.</p></section>
+    <section class="sec" style="border-bottom:0"><h3><i>4</i>Render</h3>
+      <div class="chosen" id="chosen">No look chosen yet.</div>
+      <div class="out" id="formats" role="radiogroup" aria-label="Output format"></div>
+      <button class="render" id="render" disabled>Render full size</button>
+      <p class="note" id="renderNote">Full size is the photo's own pixel size, in sRGB. The looks stay here afterwards, so another one can be rendered without solving again.</p>
+      <div class="done" id="done"></div>
+    </section>
+  </aside>
+
+  <footer class="strip" id="strip"><div class="reel" id="reel"></div></footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={},gen=-1,sel=null,fmt='jpeg',curPath=null,built=false,modPosted=false,busyStart=0,what='';
+const opts={strength:1,tonal:'auto',n_film:2,denoise:'auto',lens:true};
+const photo=()=>S.cine&&S.cine.photo;
+const look=()=>photo()&&photo().looks.find(l=>l.id===sel);
+
+// ---- calibrate: the user's grade on the chosen look (applied by ColorForge after the engine, preview and render alike)
+const GCAL=[['exposure','Exposure',-3,3,.05,v=>(v>0?'+':'')+v.toFixed(2)+' EV'],['temp','Temperature',-100,100,1],['tint','Tint',-100,100,1],['contrast','Contrast',-100,100,1],
+  ['highlights','Highlights',-100,100,1],['midtones','Midtones',-100,100,1],['shadows','Shadows',-100,100,1],['saturation','Saturation',-100,100,1]];
+const grade={hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0};const gEls={};
+const gq=()=>Object.entries(grade).filter(([k,v])=>v).map(([k,v])=>`&${k}=${(+v).toFixed(2)}`).join('');
+let gTimer=0;const regrade=()=>{clearTimeout(gTimer);gTimer=setTimeout(()=>{if(look())$('big').src=`/api/cine/look.jpg?id=${sel}&g=${gen}${gq()}`},60)};
+GCAL.forEach(([k,l,mn,mx,st,f])=>{grade[k]=0;f=f||(v=>(v>0?'+':'')+Math.round(v));const r=el('div','row',`<span>${l}</span><output></output>`),i=el('input');i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=0;i.setAttribute('aria-label',l);
+  const show=()=>{r.querySelector('output').textContent=f(+i.value);r.classList.toggle('moved',+i.value!==0)};i.oninput=()=>{grade[k]=+i.value;show();regrade()};i.ondblclick=()=>{i.value=0;i.oninput()};show();
+  gEls[k]={set:v=>{i.value=v;show()}};$('calibrate').append(r,i)});
+const W=colourWheels($('calibrate'),grade,regrade);
+$('gradeReset').onclick=()=>{GCAL.forEach(([k])=>{grade[k]=0;gEls[k].set(0)});W.reset();regrade()};
+
+// ---- options (the engine's own three arguments)
+function paintOpts(){$('str').value=Math.round(opts.strength*100);$('strV').textContent=Math.round(opts.strength*100)+'%';$('nfV').textContent=opts.n_film;
+  [...$('tonal').children].forEach(b=>b.classList.toggle('on',b.dataset.id===opts.tonal));[...$('nfilm').children].forEach(b=>b.classList.toggle('on',+b.dataset.n===opts.n_film));
+  const t=S.cine&&S.cine.tonal.find(x=>x.id===opts.tonal);$('tonV').textContent=opts.tonal==='auto'?(photo()&&photo().ev100!=null?'auto · EV '+photo().ev100:'auto'):t?t.name:'';
+  const p=photo(),o=p&&p.options,due=!!o&&(Math.abs(o.strength-opts.strength)>1e-6||o.tonal!==opts.tonal||o.n_film!==opts.n_film);
+  $('rerun').disabled=!p||S.busy;$('rerun').classList.toggle('due',due&&!S.busy);$('rerun').textContent=due?'Solve the looks with these settings':'Solve the looks again'}
+function buildStatic(){const c=S.cine;Object.assign(opts,c.defaults);
+  $('tonal').innerHTML='';c.tonal.forEach(t=>{const b=el('button','',t.name);b.dataset.id=t.id;b.title=t.id==='auto'?'The engine reads day, dusk or night from the exposure data':'Tell the engine this is '+t.name.toLowerCase();b.onclick=()=>{opts.tonal=t.id;paintOpts()};$('tonal').append(b)});
+  $('nfilm').innerHTML='';[0,1,2,3].forEach(n=>{const b=el('button','',String(n));b.dataset.n=n;b.title=n+' film colour look'+(n===1?'':'s')+' after the cinema looks';b.onclick=()=>{opts.n_film=n;paintOpts()};$('nfilm').append(b)});
+  $('formats').innerHTML='';c.formats.forEach(f=>{const b=el('button',f.id===fmt?'on':'',`<i></i><span><b>${f.name}</b><small>${f.detail}</small></span>`);b.setAttribute('role','radio');b.onclick=()=>{fmt=f.id;[...$('formats').children].forEach(x=>x.classList.toggle('on',x===b));paintChosen()};$('formats').append(b)});
+  paintParts();paintOpts()}
+function paintParts(){$('parts').innerHTML='';S.cine.models.forEach(m=>{$('parts').append(el('li','',`<span class="lamp ${m.ok?'ok':'err'}"></span><span>${esc(m.name)}</span><small>${esc(m.role)}</small>`+(m.ok?'':`<small class="miss">Missing file <code>${esc(m.file)}</code>: ${esc(m.missing)}.</small>`)))})}
+$('str').oninput=()=>{opts.strength=$('str').value/100;paintOpts()};
+$('rerun').onclick=()=>{if(!photo()||S.busy)return;what='looks';keepSel=true;post('/api/cine/preview',opts);S.busy=true;showBusy()};
+
+// ---- looks
+function select(id){sel=id;const l=look();if(!l)return;[...$('tiles').children].forEach(t=>{const on=+t.dataset.id===id;t.classList.toggle('on',on);t.setAttribute('aria-checked',on)});
+  $('big').src=`/api/cine/look.jpg?id=${id}&g=${gen}${gq()}`;$('bigL').textContent=`${l.id}  ${l.label}`;$('bigN').textContent=l.note;$('bigN').title=l.note;paintChosen()}
+function paintChosen(){const l=look(),p=photo();if(!l){$('chosen').textContent='No look chosen yet.';$('render').disabled=true;return}
+  const f=S.cine.formats.find(x=>x.id===fmt);$('chosen').innerHTML=`<b>${l.id}  ${esc(l.label)}</b><br>${p.width} × ${p.height} px · ${f.name}, ${f.bits}-bit`+(l.depth?'<br>Depth look: the depth map is measured again at full size, so this render takes about twice as long.':'');
+  $('render').disabled=!!S.busy;$('render').textContent=`Render look ${l.id} at full size`}
+function buildLooks(){const p=photo(),box=$('tiles');box.innerHTML='';box.style.setProperty('--ar',Math.min(1.78,Math.max(1,p.width/p.height)).toFixed(3));  /* the tile's picture box follows the photo's shape; an upright photo gets a square box */
+  p.looks.forEach(l=>{const r=p.renders[l.id];const b=el('button','tile',`<img alt="" draggable="false" src="/api/cine/look.jpg?id=${l.id}&g=${gen}"><div class="cap"><b>${l.id}  ${esc(l.label)}</b><small>${esc(l.note)}</small><div class="tags">${l.recommended?'<span class="tag rec">recommended</span>':''}${r?'<span class="tag done">rendered</span>':''}</div></div>`);
+    b.dataset.id=l.id;b.setAttribute('role','radio');b.title=l.label+'\n'+l.note;b.onclick=()=>select(l.id);box.append(b)});
+  $('neutral').src=`/api/cine/look.jpg?id=0&g=${gen}`;$('empty').hidden=true;$('pair').hidden=false;box.hidden=false;
+  const keep=p.looks.find(l=>l.id===sel&&keepSel);select(keep?keep.id:(p.looks.find(l=>l.recommended)||p.looks[0]).id);keepSel=false}
+let keepSel=false;
+function paintTags(){const p=photo();if(!p)return;[...$('tiles').children].forEach(t=>{const tags=t.querySelector('.tags'),r=p.renders[t.dataset.id];if(r&&!tags.querySelector('.done'))tags.append(el('span','tag done','rendered'))})}
+addEventListener('keydown',e=>{const p=photo();if(!p||e.target.tagName==='INPUT')return;const i=p.looks.findIndex(l=>l.id===sel);
+  if(e.key==='ArrowRight'&&i<p.looks.length-1)select(p.looks[i+1].id);else if(e.key==='ArrowLeft'&&i>0)select(p.looks[i-1].id);else if(/^[1-9]$/.test(e.key)&&p.looks.find(l=>l.id===+e.key))select(+e.key)});
+$('render').onclick=()=>{if(!look()||S.busy)return;what='render';post('/api/cine/render',{look:sel,format:fmt,grade});S.busy=true;showBusy()};
+
+// ---- files
+async function buildStrip(){const files=await (await fetch('/api/files')).json();const reel=$('reel');reel.innerHTML='';let g=null;
+  files.forEach(f=>{if(f.group!==g){g=f.group;reel.append(el('div','gap',g))}
+    const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB';d.dataset.path=f.path;d.onclick=()=>openPath(f.path);reel.append(d)});mark(curPath)}
+function mark(p){document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path===p))}
+function openPath(p){if(S.busy||(p===curPath&&photo()))return;curPath=p;what='open';post('/api/open',{path:p,physics:opts,purge:true});S.busy=true;mark(p);showBusy()}
+$('browse').onclick=()=>post('/api/browse').then(r=>r.json()).then(r=>{if(r.path)buildStrip().then(()=>openPath(r.path))});
+const st=$('stage');['dragenter','dragover'].forEach(n=>st.addEventListener(n,e=>{e.preventDefault();$('app').classList.add('drag')}));st.addEventListener('dragleave',e=>{if(e.target===st)$('app').classList.remove('drag')});
+st.addEventListener('drop',async e=>{e.preventDefault();$('app').classList.remove('drag');const f=e.dataTransfer.files[0];if(!f||S.busy)return;what='open';S.busy=true;showBusy();const r=await (await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();curPath=r.path;buildStrip()});
+
+// ---- state
+function showBusy(){$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('render').disabled=true;$('rerun').disabled=true}
+function renderInput(){const c=S.capture,p=photo();if(!c||!p){if(S.file&&S.busy)$('inputInfo').innerHTML=`<p class="note">${esc(S.file)}</p>`;return}
+  const x=p.exposure||{},rows=[['Source',[c.make,c.model].filter(Boolean).join(' ')||'unknown'],['Type',p.kind||'image'],['Size',`${c.width} × ${c.height}`]];
+  if(x.iso)rows.push(['Shot',`ISO ${x.iso}`+(x.exposure_s?` · ${x.exposure_s>=1?x.exposure_s+' s':'1/'+Math.round(1/x.exposure_s)+' s'}`:'')+(x.fnumber?` · f/${x.fnumber}`:'')]);
+  rows.push(['Light level',p.ev100!=null?`EV ${p.ev100} at ISO 100`:'unknown']);
+  $('inputInfo').innerHTML=`<dl class="facts">${rows.map(([a,b])=>`<dt>${a}</dt><dd title="${esc(b)}">${esc(b)}</dd>`).join('')}</dl>`+(p.ev100==null?'<p class="note">No exposure data in this file, so the engine guesses day or night from the picture. Set Light below if it guesses wrong.</p>':'')}
+async function tick(){
+  try{const n=await (await fetch('/api/state')).json();S=n;const mine='cineforge';
+    if(n.ready&&n.module!==mine&&!modPosted){modPosted=true;post('/api/module',{id:mine})}
+    if(!built&&n.module===mine&&n.cine&&!n.busy){built=true;buildStatic();buildStrip()}
+    $('devLamp').className='lamp '+(S.error?'err':S.ready&&built?'ok':'run');
+    if(!built){$('devName').textContent=n.ready?'loading CineForge':'starting';$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('workMsg').textContent=n.ready?(n.message||'Loading CineForge'):'Warming up the engines';$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s';
+      if(n.error){$('toast').hidden=false;$('toast').textContent=n.error}setTimeout(tick,400);return}
+    $('devName').textContent='CPU · OpenVINO';
+    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';const secs=Math.round((Date.now()-busyStart)/1000),usual=what==='render'?(look()&&look().depth?'usually 30 to 40 s':'usually 15 to 20 s'):'usually 11 to 20 s';$('workTime').textContent=`${secs} s · ${usual}`}
+    else{$('work').hidden=true;busyStart=0}
+    $('toast').hidden=!S.error;$('toast').textContent=S.error||'';
+    if(S.error&&!photo()&&!S.busy){$('pair').hidden=true;$('tiles').hidden=true;$('empty').hidden=false;$('emptyT').textContent='This file could not be read';$('emptyP').textContent='Pick another frame from the strip below, or drop one here';curPath=null;mark(null)}
+    renderInput();
+    if(!S.busy&&photo()&&S.generation!==gen){gen=S.generation;$('emptyT').textContent='Drop a photo on the stage';buildLooks();document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path.endsWith(S.file)))}
+    if(!S.busy&&!photo()&&gen>=0&&!S.error){$('pair').hidden=true;$('tiles').hidden=true;$('empty').hidden=false}
+    if(!S.busy){paintOpts();paintChosen();paintTags();const p=photo(),rs=p?Object.values(p.renders):[];
+      $('done').innerHTML=rs.length?`Rendered from this photo:<ul>${rs.map(e=>`<li><b>${esc(e.file)}</b><br>${esc(e.look)}<br>${(e.bytes/1e6).toFixed(1)} MB · ${e.shape[1]} × ${e.shape[0]} · ${e.seconds} s</li>`).join('')}</ul><a href="#" class="link" id="rev">Open output folder</a>`:'';
+      if(rs.length)$('rev').onclick=x=>{x.preventDefault();post('/api/reveal')};
+      $('optNote').firstChild.textContent=p&&p.seconds.looks?`These looks were solved in ${p.seconds.looks} s (the file took ${p.seconds.input} s to read). The three settings above are the engine's own; changing one means solving again. There are no per-look sliders: a solved look is rendered as it is.`:$('optNote').firstChild.textContent}
+  }catch(e){$('devName').textContent='server stopped';$('devLamp').className='lamp err'}
+  setTimeout(tick,S.busy||!S.ready||!built?400:1200)}
+tick();
+</script>
+</body>
+</html>

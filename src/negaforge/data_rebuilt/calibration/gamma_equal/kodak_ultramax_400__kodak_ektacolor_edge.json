@@ -1,0 +1,40 @@
+{
+ "film": "kodak_ultramax_400",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   1.09667,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.8777,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.87494
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.28,
+  "grey": 5.97
+ },
+ "dE00_after": {
+  "cc": 6.78,
+  "grey": 4.05,
+  "cc_max": 13.62
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

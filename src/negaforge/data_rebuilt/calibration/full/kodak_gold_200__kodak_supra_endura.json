@@ -1,0 +1,40 @@
+{
+ "film": "kodak_gold_200",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   0.98654,
+   0.04271,
+   -0.10595
+  ],
+  [
+   -0.25859,
+   1.21505,
+   -0.15258
+  ],
+  [
+   -0.18359,
+   -0.18874,
+   1.21414
+  ]
+ ],
+ "b": [
+  -0.01399,
+  -0.0327,
+  -0.03786
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.9,
+  "grey": 4.48
+ },
+ "dE00_after": {
+  "cc": 3.16,
+  "grey": 1.21,
+  "cc_max": 10.19
+ },
+ "source_disagreement": {
+  "cc": 7.2,
+  "grey": 4.16
+ }
+}

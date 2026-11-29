@@ -1,0 +1,48 @@
+{
+ "film": "fujifilm_c200",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   0.79816,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.74401,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.82413
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 0.8737,
+  "spectral_film_lut": 0.1263
+ },
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak vector data sheets), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.22,
+  "grey": 4.16
+ },
+ "dE00_after": {
+  "cc": 4.96,
+  "grey": 2.15,
+  "cc_max": 11.67
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 6.95,
+  "grey": 3.85
+ }
+}

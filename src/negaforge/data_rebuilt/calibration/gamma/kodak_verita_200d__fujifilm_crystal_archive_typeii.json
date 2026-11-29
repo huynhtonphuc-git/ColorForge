@@ -1,0 +1,43 @@
+{
+ "film": "kodak_verita_200d",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.93259,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.9252,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.96246
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 4.9,
+  "grey": 3.03
+ },
+ "dE00_after": {
+  "cc": 4.57,
+  "grey": 3.0,
+  "cc_max": 10.24
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

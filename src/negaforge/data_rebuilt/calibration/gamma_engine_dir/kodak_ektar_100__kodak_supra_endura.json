@@ -1,0 +1,48 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   0.87793,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.73502,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.7965
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 0.8876,
+  "spectral_film_lut": 0.1124
+ },
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak vector data sheets), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 8.1,
+  "grey": 4.82
+ },
+ "dE00_after": {
+  "cc": 7.15,
+  "grey": 2.44,
+  "cc_max": 16.14
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.38,
+  "grey": 3.71
+ }
+}

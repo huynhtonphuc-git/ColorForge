@@ -1,0 +1,43 @@
+{
+ "film": "kodak_portra_160",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.98646,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.89251,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.85766
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.28,
+  "grey": 4.63
+ },
+ "dE00_after": {
+  "cc": 4.84,
+  "grey": 3.47,
+  "cc_max": 9.59
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

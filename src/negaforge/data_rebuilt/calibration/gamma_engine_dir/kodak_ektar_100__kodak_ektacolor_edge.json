@@ -1,0 +1,43 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   0.96915,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.84156,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.93997
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 8.26,
+  "grey": 5.29
+ },
+ "dE00_after": {
+  "cc": 7.74,
+  "grey": 3.72,
+  "cc_max": 17.61
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

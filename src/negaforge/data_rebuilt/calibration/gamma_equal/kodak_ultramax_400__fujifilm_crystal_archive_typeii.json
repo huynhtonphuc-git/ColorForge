@@ -1,0 +1,40 @@
+{
+ "film": "kodak_ultramax_400",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.96711,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.81237,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.75365
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.74,
+  "grey": 5.14
+ },
+ "dE00_after": {
+  "cc": 5.73,
+  "grey": 2.48,
+  "cc_max": 12.97
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

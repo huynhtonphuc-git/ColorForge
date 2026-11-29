@@ -1,0 +1,43 @@
+{
+ "film": "kodak_portra_400",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.81707,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.6752,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.01691
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 8.37,
+  "grey": 8.1
+ },
+ "dE00_after": {
+  "cc": 6.34,
+  "grey": 4.14,
+  "cc_max": 12.48
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

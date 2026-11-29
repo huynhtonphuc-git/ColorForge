@@ -73,10 +73,38 @@ def parse_opcodes(b):
         elif oid == 1:
             pl = struct.unpack(">I", pay[:4])[0]; v = struct.unpack(">%dd" % (pl * 6 + 2), pay[4:4 + 8 * (pl * 6 + 2)])
             ops.append(dict(id=1, coeffs=v[:-2], center=v[-2:]))
+        elif oid == 3:  # FixVignetteRadial: k0..k4, centre
+            v = struct.unpack(">7d", pay[:56]); ops.append(dict(id=3, k=v[:5], center=v[5:]))
         else:
             ops.append(dict(id=oid, skipped=True, optional=bool(flags & 1)))
         o += 16 + size
     return ops
+
+
+def apply_lens_opcodes(rgb, ops):
+    """The DNG's own lens correction (OpcodeList3, DNG 1.4 spec ch. 7), on the demosaiced linear image over the active area: FixVignetteRadial (3) then WarpRectilinear (1).
+    Radius is 1 at the corner farthest from the opcode's centre. Output keeps the input's size. Returns image, report."""
+    H, W = rgb.shape[:2]; rep = dict(applied=False, source="DNG OpcodeList3", vignetting=False, geometry=False); ident = lambda o: abs(o["coeffs"][0] - 1) < 1e-9 and not any(o["coeffs"][1:])
+    todo = [o for o in ops if (o["id"] == 3 and any(o["k"])) or (o["id"] == 1 and not all(ident(dict(coeffs=o["coeffs"][i:i + 6])) for i in range(0, len(o["coeffs"]), 6)))]
+    if not todo:
+        rep["reason"] = "the file's lens data says there is nothing to correct" if any(o["id"] in (1, 3) for o in ops) else "no lens data in the file"; return rgb, rep
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); out = np.ascontiguousarray(rgb, np.float32)
+
+    def polar(center):
+        cx, cy = center[0] * (W - 1), center[1] * (H - 1); m = float(np.hypot(max(cx, W - 1 - cx), max(cy, H - 1 - cy))); dx, dy = (xx - np.float32(cx)) / np.float32(m), (yy - np.float32(cy)) / np.float32(m)
+        return cx, cy, m, dx, dy, dx * dx + dy * dy
+    for o in sorted(todo, key=lambda o: -o["id"]):
+        cx, cy, m, dx, dy, r2 = polar(o["center"])
+        if o["id"] == 3:
+            k = o["k"]; out = out * (1 + r2 * (k[0] + r2 * (k[1] + r2 * (k[2] + r2 * (k[3] + r2 * k[4])))))[..., None].astype(np.float32); rep.update(applied=True, vignetting=True)
+        else:
+            planes = len(o["coeffs"]) // 6; res = np.empty_like(out); shift = 0.0
+            for c in range(3):
+                kr0, kr1, kr2, kr3, kt0, kt1 = o["coeffs"][6 * min(c, planes - 1):6 * min(c, planes - 1) + 6]; f = kr0 + r2 * (kr1 + r2 * (kr2 + r2 * kr3))
+                sx = cx + m * (f * dx + kt0 * 2 * dx * dy + kt1 * (r2 + 2 * dx * dx)); sy = cy + m * (f * dy + kt1 * 2 * dx * dy + kt0 * (r2 + 2 * dy * dy))
+                res[..., c] = cv2.remap(out[..., c], sx.astype(np.float32), sy.astype(np.float32), cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT); shift = max(shift, float(np.percentile(np.hypot(sx - xx, sy - yy)[::8, ::8], 99.9)))
+            out = res; rep.update(applied=True, geometry=True, largest_shift_px=round(shift, 1))
+    return out, rep
 
 
 def apply_gainmaps(img, ops, H, W):
@@ -141,7 +169,7 @@ def demosaic(cfa_lin, pattern):
     return cv2.cvtColor(u16, code).astype(np.float32) / scale
 
 
-def to_cf_scene(path, denoiser=None):
+def to_cf_scene(path, denoiser=None, lens=True):
     """denoiser: optional callable (cfa01, pattern, S, O) -> (cfa01, change_map, info), applied before gain maps."""
     t0 = time.time()
     cfa, tg, preview = read_dng(path); H, W = cfa.shape
@@ -165,7 +193,9 @@ def to_cf_scene(path, denoiser=None):
         lin = np.where(clip, lin, out).astype(np.float64)  # never touch clipped photosites
         dn_info = dict(dn_info, seconds=round(time.time() - td, 1), change_sigma_median=float(np.median(change)), change_sigma_p99=float(np.percentile(change, 99)))
     lin = apply_gainmaps(lin, ops2, H, W)
-    rgb_cam = demosaic(lin, pattern)
+    rgb_cam = demosaic(lin, pattern); lens_rep = dict(applied=False, reason="switched off")
+    if lens:
+        rgb_cam, lens_rep = apply_lens_opcodes(rgb_cam, ops3)
     M, col = camera_to_xyz_d50(tg)
     M_total = XYZ_TO_BT2020 @ bradford(XYZ_D50, XYZ_D65) @ M
     img = rgb_cam.reshape(-1, 3) @ M_total.T.astype(np.float32)
@@ -197,7 +227,8 @@ def to_cf_scene(path, denoiser=None):
                  noise_reduction_applied=float(_rat(tg["NoiseReductionApplied"])[0]) if "NoiseReductionApplied" in tg else None,
                  noise_profile=[round(float(v), 9) for v in np_] if np_ is not None else None),
         opcodes=dict(list2=[("GainMap max %.2f" % o["gain"].max()) if o["id"] == 9 else o for o in ops2],
-                     list3=[("WarpRectilinear identity" if o["id"] == 1 and abs(o["coeffs"][0] - 1) < 1e-9 and not any(o["coeffs"][1:]) else ("WarpRectilinear (not applied)" if o["id"] == 1 else o)) for o in ops3]),
+                     list3=[("WarpRectilinear identity" if o["id"] == 1 and abs(o["coeffs"][0] - 1) < 1e-9 and not any(o["coeffs"][1:]) else ("WarpRectilinear" if o["id"] == 1 else "FixVignetteRadial" if o["id"] == 3 else o)) for o in ops3]),
+        lens_correction=lens_rep,
         colour=col, denoise=dn_info,
         stats=dict(clipped_pixels_pct=round(100 * float(clipc.mean()), 3),
                    Y_percentiles={k: round(float(v), 5) for k, v in zip(["p1", "p50", "p99", "p99.9"], np.percentile(Y, [1, 50, 99, 99.9]))},

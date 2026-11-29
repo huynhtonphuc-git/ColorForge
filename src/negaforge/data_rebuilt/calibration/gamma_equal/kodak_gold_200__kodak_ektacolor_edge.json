@@ -1,0 +1,40 @@
+{
+ "film": "kodak_gold_200",
+ "paper": "kodak_ektacolor_edge",
+ "A": [
+  [
+   1.04469,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.84565,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.86389
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 7.54,
+  "grey": 5.95
+ },
+ "dE00_after": {
+  "cc": 7.07,
+  "grey": 3.85,
+  "cc_max": 14.91
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

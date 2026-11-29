@@ -1,0 +1,36 @@
+{
+ "film": "kodak_ektar_100",
+ "paper": "kodak_supra_endura",
+ "A": [
+  [
+   0.87113,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.75864,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.81007
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "scope": "per paper: one contrast set for every film on this paper",
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak/Fuji vector data sheets), fitted jointly over all films on this paper by ColorForge",
+ "dE00_before": {
+  "cc": 7.52,
+  "grey": 4.52
+ },
+ "dE00_after": {
+  "cc": 6.17,
+  "grey": 2.64
+ }
+}

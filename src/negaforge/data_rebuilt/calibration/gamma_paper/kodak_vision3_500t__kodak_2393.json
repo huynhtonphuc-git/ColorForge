@@ -1,0 +1,36 @@
+{
+ "film": "kodak_vision3_500t",
+ "paper": "kodak_2393",
+ "A": [
+  [
+   1.08008,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.9753,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.02055
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "scope": "per paper: one contrast set for every film on this paper",
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut, weighted by inverse squared error against Kodak/Fuji vector data sheets), fitted jointly over all films on this paper by ColorForge",
+ "dE00_before": {
+  "cc": 7.03,
+  "grey": 4.72
+ },
+ "dE00_after": {
+  "cc": 7.14,
+  "grey": 4.63
+ }
+}

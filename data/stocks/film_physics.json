@@ -2,7 +2,7 @@
  "velvia50": {
   "stock": "velvia_50_sheet",
   "interimage": 1.0,
-  "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+  "interimage_why": "Velvia 50's own couplings, fitted through the app to Fuji's published hue shifts; slider 1.0 = the fit",
   "colour_reach": {
    "0.67": 0.679,
    "0.83": 0.688,
@@ -11,8 +11,8 @@
    "1.33": 0.709
   },
   "neutral_offset": [
-   0.0838,
-   -0.0046
+   0.0723,
+   -0.0204
   ],
   "acutance": {
    "A": 0.775,
@@ -29,11 +29,52 @@
    "cloud_um": 5.0
   },
   "provenance": {
-   "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
-   "neutral_offset": "assumption",
+   "interimage": "assumption: couplings fitted (2026-11-15, fourth pass, research/analysis/v06/fit_interimage_app.py) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
+   "neutral_offset": "assumption: fitted with the couplings (fourth pass); greys come out about neutral (a* +0.65) vs coloraid measured a* -2; graded cards keep neutral_offset_previous",
    "acutance": "fitted to the sheet's MTF",
    "cloud_um": "assumption",
    "rms": "datasheet"
+  },
+  "interimage_previous": 1.0,
+  "neutral_offset_previous": [
+   0.0838,
+   -0.0046
+  ],
+  "interimage_fit": {
+   "C": [
+    [
+     0.0,
+     0.2875,
+     0.0
+    ],
+    [
+     0.1297,
+     0.0,
+     0.563
+    ],
+    [
+     0.0139,
+     0.2343,
+     0.0
+    ]
+   ],
+   "p": 1.704,
+   "shift_D05": [
+    0.23,
+    0.462,
+    0.183
+   ],
+   "hue_error_deg": {
+    "full_chroma": 5.32,
+    "half_chroma": 4.75,
+    "third_pass_full": 7.35,
+    "third_pass_half": 7.82
+   },
+   "grey_dE": {
+    "fit": 2.99,
+    "third_pass": 1.26
+   },
+   "scored": "through the app display chain (lightbox view)"
   }
  },
  "velvia100f": {
@@ -112,8 +153,8 @@
  },
  "astia": {
   "stock": "astia_100f",
-  "interimage": 1.0,
-  "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+  "interimage": 0.67,
+  "interimage_why": "bottom of the window: Fuji describes Astia as 'faithful colour, smooth skin' (Shuto 1997, Table 1); on the real chart it sat above Provia at the middle",
   "colour_reach": null,
   "neutral_offset": [
    0.0402,
@@ -134,12 +175,13 @@
    "cloud_um": 5.0
   },
   "provenance": {
-   "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+   "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
    "neutral_offset": "assumption",
    "acutance": "fitted to the sheet's MTF",
    "cloud_um": "assumption",
    "rms": "datasheet"
-  }
+  },
+  "interimage_previous": 1.0
  },
  "e100": {
   "stock": "ektachrome_e100",
@@ -211,8 +253,8 @@
  },
  "e100vs": {
   "stock": "ektachrome_e100vs",
-  "interimage": 1.0,
-  "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+  "interimage": 1.33,
+  "interimage_why": "top of the window: Kodak's 'vivid saturation' film (E-163); at the middle it sat below E100G on the real chart",
   "colour_reach": null,
   "neutral_offset": [
    0.018,
@@ -233,17 +275,18 @@
    "cloud_um": 5.0
   },
   "provenance": {
-   "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+   "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
    "neutral_offset": "assumption",
    "acutance": "fitted to the sheet's MTF",
    "cloud_um": "assumption",
    "rms": "datasheet"
-  }
+  },
+  "interimage_previous": 1.0
  },
  "epn": {
   "stock": "ektachrome_epn",
-  "interimage": 1.0,
-  "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+  "interimage": 0.67,
+  "interimage_why": "bottom of the window: Kodak's accurate, neutral film for commercial and copy work",
   "colour_reach": null,
   "neutral_offset": [
    -0.0008,
@@ -264,12 +307,13 @@
    "cloud_um": 5.0
   },
   "provenance": {
-   "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+   "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
    "neutral_offset": "assumption",
    "acutance": "fitted to the sheet's MTF",
    "cloud_um": "assumption",
    "rms": "datasheet"
-  }
+  },
+  "interimage_previous": 1.0
  },
  "e100d": {
   "stock": "ektachrome_100d_sheet",

@@ -1,0 +1,43 @@
+{
+ "film": "kodak_gold_200",
+ "paper": "kodak_ultra_endura",
+ "A": [
+  [
+   0.81544,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.66171,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.85104
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.93,
+  "grey": 6.0
+ },
+ "dE00_after": {
+  "cc": 5.78,
+  "grey": 3.41,
+  "cc_max": 10.93
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

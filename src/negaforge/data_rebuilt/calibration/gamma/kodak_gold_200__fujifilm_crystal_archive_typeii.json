@@ -1,0 +1,43 @@
+{
+ "film": "kodak_gold_200",
+ "paper": "fujifilm_crystal_archive_typeii",
+ "A": [
+  [
+   0.86538,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.74047,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.72889
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "weights": {
+  "spektrafilm": 1.0
+ },
+ "provenance": "single source (spektrafilm): no second system has this film and paper, fitted by ColorForge",
+ "dE00_before": {
+  "cc": 6.28,
+  "grey": 4.53
+ },
+ "dE00_after": {
+  "cc": 4.47,
+  "grey": 2.13,
+  "cc_max": 8.96
+ },
+ "sources": [
+  "spektrafilm"
+ ],
+ "source_disagreement": null
+}

@@ -1,0 +1,44 @@
+{
+ "film": "kodak_ultramax_400",
+ "paper": "kodak_endura_premier",
+ "A": [
+  [
+   0.80817,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.74023,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   0.75514
+  ]
+ ],
+ "b": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "provenance": "consensus (log mean of spektrafilm and spectral_film_lut), fitted by ColorForge",
+ "dE00_before": {
+  "cc": 5.62,
+  "grey": 4.41
+ },
+ "dE00_after": {
+  "cc": 4.47,
+  "grey": 2.29,
+  "cc_max": 9.35
+ },
+ "sources": [
+  "spektrafilm",
+  "spectral_film_lut"
+ ],
+ "source_disagreement": {
+  "cc": 7.79,
+  "grey": 3.55
+ }
+}

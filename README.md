@@ -1,12 +1,23 @@
 ![ColorForge: film physics for the raw files your phone already shoots](assets/banner.png)
 
-**Version 0.5, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. **FilmForge**, the first module, turns that file into the look of colour slide film by simulating the film rather than applying a preset. Camera raw works too.
+![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555)
+
+**Version 1.0, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Three modules work today: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, and **CineForge** grades a photo like a film still. Each simulates or measures rather than applying a preset. Camera raw works too.
 
 ![The same phone raw file: the phone's own preview on the left, ColorForge's Kodachrome Legacy card on the right](assets/gallery/mountain_before_after.jpg)
 
 *One Redmi Turbo 4 Pro raw file. Left: the phone's own preview. Right: the Kodachrome Legacy card with exposure +0.7 EV and saturation -15.*
 
-This is a personal, for-fun research project: source-available for **non-commercial use** under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
+> **Research use only.** ColorForge is a personal research project, published for study and research. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE); commercial use is not licensed. It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
+
+## Modules
+
+| Module | What it does | Status |
+|---|---|---|
+| **ChromeForge** | Slide film emulation: Kodachrome (K-14) and nine E-6 films, from the makers' data sheets | Available |
+| **NegaForge** | Negative film emulation: 16 negative films printed on 6 RA-4 papers or 2 cine print films, with print exposure and printer lights | Available |
+| **CineForge** | Automatic cinematic grading: analyses the scene, offers looks with one recommended, renders the chosen look at full size | Available |
+| **ReversalForge** | Scanned film to colour | Coming |
 
 ## Built with phone photographers in mind
 
@@ -87,12 +98,29 @@ The app opens in a local window at http://127.0.0.1:8765. Nothing is uploaded. R
 
 Both architectures are re-implemented here and only the weights are loaded.
 
+CineForge uses two optional vision models, not included. Models only measure the scene; they never set pixel colours. Without them CineForge still works, but the depth look, scene-matched film colours and the look ranker are off.
+
+- **Depth Anything V2 Small** (Apache-2.0), near and far map for the depth look. https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf
+- **SigLIP 2 base** (Apache-2.0), scene embedding. https://huggingface.co/google/siglip2-base-patch16-224
+
+To add them (needs `transformers` once; the app itself does not):
+
+```
+env\cf\python.exe -m pip install transformers
+env\cf\Scripts\huggingface-cli download depth-anything/Depth-Anything-V2-Small-hf --local-dir third_party\cineforge_vision\models\depth-anything-v2-small-hf
+env\cf\Scripts\huggingface-cli download google/siglip2-base-patch16-224 --local-dir third_party\cineforge_vision\models\siglip2-base-patch16-224
+env\cf\python.exe env\export_depth.py
+env\cf\python.exe env\export_embedder.py
+```
+
+CineForge's look ranker (CineCritic) and its tone prior are proprietary trained models; only their weights ship, in `src/cineforge/data/models`. The film colour library holds numbers only, no frames.
+
 ## Built with
 
 PyTorch, OpenVINO, NumPy, SciPy, OpenCV, Numba, colour-science, rawpy (LibRaw), lensfunpy (Lensfun), wgpu-py, Pillow, imagecodecs, tifffile and ExifRead. Three film cards use curves digitised by spectral_film_lut. See [NOTICE.md](NOTICE.md) for licences and all third-party credits.
 
 ## Licence
 
-ColorForge's code, calibration and look data are under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, research and other non-commercial use, and commercial use is not licensed. For anything commercial, ask first. The author keeps the right to offer other licences later. The logo and gallery photos are by Huynh Ton Phuc, under the same licence. Third-party parts keep their own licences.
+ColorForge's code, calibration, look data and trained model weights are under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is published for research use; commercial use is not licensed. For anything commercial, ask first. The author keeps the right to offer other licences later. The logo and gallery photos are by Huynh Ton Phuc, under the same licence. Third-party parts keep their own licences.
 
 Film names are trademarks of their owners and are used only to describe which film is simulated. This project isn't affiliated with or endorsed by any film maker or photographer.
