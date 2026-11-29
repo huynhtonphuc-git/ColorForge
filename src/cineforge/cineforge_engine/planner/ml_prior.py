@@ -1,6 +1,6 @@
 """ML prior: predict scene-appropriate tone & colour targets (proprietary trained model).
 
-Proprietary trained model; only weights and embeddings ship (data/models/award_model.npz), no images. The model only
+Proprietary trained model; only weights and embeddings ship (data/models/prior_model.npz), no images. The model only
 MEASURES / PREDICTS bounded numerical StyleSpec targets (display key, spread, shadow_share,
 chroma_p95, split-tone warmth, shadow/highlight chroma taper); deterministic operators in
 tonalgrade.py and pipeline.py do 100% of pixel manipulation.
@@ -16,11 +16,11 @@ from ..analysis.stats import ImageStats
 from ..display import DisplayParams
 from ..styles.spec import StyleSpec
 
-MODEL_PATH = Path(__file__).resolve().parents[2] / "data" / "models" / "award_model.npz"  # src/cineforge/data/models
+MODEL_PATH = Path(__file__).resolve().parents[2] / "data" / "models" / "prior_model.npz"  # src/cineforge/data/models
 _cache: dict = {}
 
 # Bounded refinement limits (ASSUMPTIONS chosen to preserve look character & HANDOUT §11 contracts)
-DEFAULT_REACH = 0.40       # fraction of distance nudged toward the CV-weighted award prediction
+DEFAULT_REACH = 0.40       # fraction of distance nudged toward the CV-weighted model prediction
 KEY_MAX_DELTA = 0.35       # max key nudge in scene stops
 SPREAD_MAX_DELTA = 0.65    # max spread nudge in scene stops
 CHROMA_SCALE_BOUNDS = (0.85, 1.18)
@@ -61,7 +61,7 @@ def _embed(display_rgb) -> np.ndarray:
 
 def predict(stats: ImageStats, tonal_name: str, display_rgb=None, embedding=None,
             path: Path | str | None = None) -> dict:
-    """Predict bounded award-archive targets for a scene. Falls back to tonal-class medians when
+    """Predict bounded targets from the trained model for a scene. Falls back to tonal-class medians when
     SigLIP 2 is unavailable."""
     mdl = load_model(path)
     if mdl is None:
@@ -119,10 +119,10 @@ def predict(stats: ImageStats, tonal_name: str, display_rgb=None, embedding=None
     }
 
 
-def apply_award_prior(spec: StyleSpec, stats: ImageStats, tonal_name: str,
+def apply_ml_prior(spec: StyleSpec, stats: ImageStats, tonal_name: str,
                       display_rgb=None, embedding=None, reach: float = DEFAULT_REACH,
                       path: Path | str | None = None) -> tuple[StyleSpec, dict]:
-    """Gently refine a StyleSpec's tone and chroma/split targets toward predicted award-photo
+    """Gently refine a StyleSpec's tone and chroma/split targets toward predicted model-predicted
     harmony, weighted by per-target CV reliability and similarity confidence."""
     if reach <= 0.0 or spec.light_anchors or spec.role_targets or not available(path):
         return spec, {"used": False}
@@ -131,7 +131,7 @@ def apply_award_prior(spec: StyleSpec, stats: ImageStats, tonal_name: str,
     if not info.get("available"):
         return spec, {"used": False}
 
-    # Combine tonal-class award median with semantic SigLIP2 prediction for tone/contrast
+    # Combine tonal-class median with semantic SigLIP2 prediction for tone/contrast
     # (CV measured class median R2=0.75 on disp_key, SigLIP2 R2=0.35 on chroma_p95 and 0.28 on warm_mid)
     pred = info["pred"]
     cmed = info["class_median"]
@@ -162,7 +162,7 @@ def apply_award_prior(spec: StyleSpec, stats: ImageStats, tonal_name: str,
     c_target = spec.chroma_p95 * c_ratio
     new_chroma = spec.chroma_p95 + eff * rel.get("chroma_p95", 1.0) * (c_target - spec.chroma_p95)
 
-    # Subtle shadow & highlight chroma roll-off calibrated to award zone-chroma ratios
+    # Subtle shadow & highlight chroma roll-off calibrated to the trained zone-chroma ratios
     sat_sh_tgt = float(np.clip(1.0 - pred["sat_sh_ratio"], *SAT_SH_BOUNDS))
     new_sat_sh = float(np.clip(spec.sat_shadows + eff * rel.get("sat_sh_ratio", 0.4) * (sat_sh_tgt - spec.sat_shadows),
                                *SAT_SH_BOUNDS))

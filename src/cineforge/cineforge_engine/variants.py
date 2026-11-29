@@ -27,7 +27,7 @@ from .color.spaces import WORKING
 from .display import DisplayParams, scene_white
 from .imageio import RAW_EXT, load_image, load_raw, read_exposure, save_image
 from .pipeline import GradeParams, render
-from .planner import award_prior, cine_critic
+from .planner import ml_prior, cine_critic
 from .planner.depthsep import full_map, plan_depth
 from .planner.tonalgrade import solve
 from .vision import depth as depth_model, embed as embed_model
@@ -41,25 +41,25 @@ N_FILM = 2                            # with the three cinema looks this makes f
 
 
 def candidates(im_small, st, ev100, n_film=N_FILM, tonal=None, strength=1.0, vision=None, creative=0,
-               award: bool = True, award_reach: float = award_prior.DEFAULT_REACH, base_rgb=None, embedding=None):
+               prior: bool = True, prior_reach: float = ml_prior.DEFAULT_REACH, base_rgb=None, embedding=None):
     """[(label, StyleSpec, strength, note, depth)] for one photo, the recommended look first.
     depth = True asks for subject / background separation from the depth map on top of the look."""
     spec, info, k, _, _ = choose_look(st, ev100, im_small, tonal=tonal, strength=strength, vision=vision)
     look = f"{info['tonal']} + {info['palette']}"
     deep = replace(spec, cine=CINE_DEEP)
-    award_tag = ""
-    if award and k > 0.0 and award_prior.available():
-        deep, aw = award_prior.apply_award_prior(
-            deep, st, info["tonal"], display_rgb=base_rgb, embedding=embedding, reach=award_reach,
+    prior_tag = ""
+    if prior and k > 0.0 and ml_prior.available():
+        deep, aw = ml_prior.apply_ml_prior(
+            deep, st, info["tonal"], display_rgb=base_rgb, embedding=embedding, reach=prior_reach,
         )
         if aw.get("used"):
-            award_tag = f" [ML prior: {aw['mode']}]"
+            prior_tag = f" [ML prior: {aw['mode']}]"
     out = []
     if depth_model.available():
         out.append((f"cinema deep + depth: {look}", deep, k,
-                    "recommended: cinema-deep tone and colour with background lowered, cooled and quietened behind the subject" + award_tag, True))
+                    "recommended: cinema-deep tone and colour with background lowered, cooled and quietened behind the subject" + prior_tag, True))
     out.append((f"cinema deep: {look}", deep, k,
-                f"the photo's own colours; tone and colourfulness {CINE_DEEP:.0%} of the way to film" + award_tag, False))
+                f"the photo's own colours; tone and colourfulness {CINE_DEEP:.0%} of the way to film" + prior_tag, False))
     out.append((f"cinema: {look}", replace(spec, cine=CINE_LIGHT), k,
                 f"lighter: tone and colourfulness {CINE_LIGHT:.0%} of the way to film", False))
     if n_film > 0:
@@ -93,7 +93,7 @@ def candidates(im_small, st, ev100, n_film=N_FILM, tonal=None, strength=1.0, vis
 
 
 def preview_image(im, ev100=None, n_film=N_FILM, tonal=None, strength=1.0, vision=None, side=PREVIEW_SIDE, creative=0,
-                  award: bool = True, award_reach: float = award_prior.DEFAULT_REACH, critic: bool = True):
+                  prior: bool = True, prior_reach: float = ml_prior.DEFAULT_REACH, critic: bool = True):
     """The looks for one picture already in memory (for an app; no file is read or written).
 
     im: scene-referred linear BT.2020 D65 (H, W, 3) float, any size (CF-Scene is this space). It is
@@ -112,10 +112,10 @@ def preview_image(im, ev100=None, n_film=N_FILM, tonal=None, strength=1.0, visio
         # the depth map (only the depth look uses it) is measured while the scene is embedded and the looks chosen
         depth_job = pool.submit(depth_model.nearness, base) if depth_model.available() else None
         emb = None
-        if strength > 0.0 and embed_model.available() and (n_film > 0 or use_critic or (award and award_prior.available())):
+        if strength > 0.0 and embed_model.available() and (n_film > 0 or use_critic or (prior and ml_prior.available())):
             emb = embed_model.embed_images([embed_model.prepare(_to8(base)[..., ::-1])])[0]
         cands = candidates(im, st, ev100, n_film, tonal, strength, vision, creative=creative,
-                           award=award, award_reach=award_reach, base_rgb=base, embedding=emb)
+                           prior=prior, prior_reach=prior_reach, base_rgb=base, embedding=emb)
         near = near_small = None
         relief = 0.0
         if depth_job is not None:
