@@ -2,6 +2,8 @@
 /*
 !/.gitignore
 !/README.md
+!/Start ColorForge.bat
+!/Add CineForge models.bat
 !/LICENSE
 !/NOTICE.md
 !/CONTRIBUTING.md
@@ -45,6 +47,7 @@
 !/env/run_colorforge.bat
 !/env/export_depth.py
 !/env/export_embedder.py
+!/env/add_cineforge_models.py
 
 !/tests/
 /tests/*

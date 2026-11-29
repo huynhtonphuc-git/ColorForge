@@ -80,16 +80,26 @@ Film data comes from manufacturers' published technical data sheets, read from t
 
 **Be sceptical of the realism claim.** Interimage is not published by any maker and is an assumption, thickness and coupler structure in E-6 are only captured indirectly, the looks rest on small hand-picked sets, and no card has been checked against a real slide viewed next to the screen. Treat every card as an interpretation.
 
-## Run it
+## Download and run (no programming needed)
 
-Windows, Python 3.12:
+You need a Windows 10 or 11 PC (64-bit), about 3 GB of free disk space and an internet connection for the first start.
 
-```
-env\setup.bat
-env\run_colorforge.bat
-```
+1. **Download.** On this page, click the green **Code** button, then **Download ZIP**. Or download the newest version from [Releases](../../releases).
+2. **Unzip.** Right-click the downloaded file, choose **Extract All…**, and pick a folder you can find again, for example `Documents`.
+3. **Start.** In the unzipped folder, double-click **`Start ColorForge.bat`**.
+   - If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. If it asks *"Do you want to run this file?"*, click **Run**. Windows asks this for every file downloaded from the internet.
+   - **The first start installs ColorForge**: it downloads Python and the packages it needs (about 2 GB) into the ColorForge folder only, and takes 5 to 15 minutes. Keep the black window open. Nothing is installed elsewhere on your PC.
+4. **Use it.** ColorForge opens in its own window. Open a raw photo (phone raw, camera raw or DNG; JPEG input is paused for now), choose a module at the top and a film or look, then export.
 
-The app opens in a local window at http://127.0.0.1:8765. Nothing is uploaded. Raw sample files are not included, so open your own. Tests: `env\cf\python.exe -m pytest tests -q`. Some tests skip because research files and sample photos aren't published.
+Every later start takes a few seconds. To stop ColorForge, close the black window. To remove it, delete the folder.
+
+The app runs only on your PC, at http://127.0.0.1:8765. Nothing is uploaded. Raw sample files are not included, so open your own photos.
+
+<details><summary>For developers</summary>
+
+`env\setup.bat` makes the Python 3.12 environment in `env\cf`. It uses the installed `py -3.12` if there is one; otherwise it downloads [uv](https://github.com/astral-sh/uv) 0.13.7 into `env\uv`, which installs Python 3.12 there. `env\run_colorforge.bat` starts the app; add `--no-browser` to start only the server. Tests: `env\cf\python.exe -m pytest tests -q` (some tests skip because research files and sample photos aren't published).
+
+</details>
 
 ## AI models
 
@@ -103,15 +113,7 @@ CineForge uses two optional vision models, not included. Models only measure the
 - **Depth Anything V2 Small** (Apache-2.0), near and far map for the depth look. https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf
 - **SigLIP 2 base** (Apache-2.0), scene embedding. https://huggingface.co/google/siglip2-base-patch16-224
 
-To add them (needs `transformers` once; the app itself does not):
-
-```
-env\cf\python.exe -m pip install transformers
-env\cf\Scripts\huggingface-cli download depth-anything/Depth-Anything-V2-Small-hf --local-dir third_party\cineforge_vision\models\depth-anything-v2-small-hf
-env\cf\Scripts\huggingface-cli download google/siglip2-base-patch16-224 --local-dir third_party\cineforge_vision\models\siglip2-base-patch16-224
-env\cf\python.exe env\export_depth.py
-env\cf\python.exe env\export_embedder.py
-```
+To add them, close ColorForge and double-click **`Add CineForge models.bat`** once (after the first start). It downloads about 2 GB, converts the models, deletes the downloads and keeps about 450 MB.
 
 CineForge's look ranker (CineCritic) and its tone prior are proprietary trained models; only their weights ship, in `src/cineforge/data/models`. The film colour library holds numbers only, no frames.
 
