@@ -11,6 +11,8 @@ import os
 import numpy as np
 import wgpu
 
+import output
+
 MAX_BUFFER = 96 * 2 ** 20
 _dev = None
 
@@ -51,7 +53,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
 DEVELOP_SHADER = """
 struct P { r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, delta: vec4<f32>, g: vec4<f32>, z: vec4<f32>, s: vec4<f32> };
-// r0-r2: BT.2020 -> Display P3. delta: log H offsets. g: (lo, hi, n, -). z: zone k low, mid, high and contrast k. s: saturation k, vibrance, gamut scale, -.
+// r0-r2: BT.2020 -> Display P3. delta: log H offsets. g: (lo, hi, n, gamut top). z: zone k low, mid, high and contrast k. s: saturation k, vibrance, gamut scale, gamut mode (0 channel-wise, 1 Oklab constant hue).
 @group(0) @binding(0) var<storage, read> src: array<f32>;
 @group(0) @binding(1) var<storage, read_write> dst: array<f32>;
 @group(0) @binding(2) var<storage, read> lut: array<f32>;
@@ -65,6 +67,19 @@ fn fetch(i: u32, j: u32, k: u32, n: u32) -> vec3<f32> {
 fn zone(L: f32, s: f32, c: f32, w: f32) -> f32 {
     let t = (L - c) / w;
     return s * exp(-0.5 * t * t) * (L - c);
+}
+fn m3(m: array<vec3<f32>, 3>, v: vec3<f32>) -> vec3<f32> { return vec3<f32>(dot(m[0], v), dot(m[1], v), dot(m[2], v)); }
+fn oklab_fit(q: vec3<f32>, top: f32) -> vec3<f32> {   // output.compress_gamut_constant_hue
+    if (min(q.x, min(q.y, q.z)) >= 0.0 && max(q.x, max(q.y, q.z)) <= top) { return q; }
+    let l = m3(P3_LMS, max(q, vec3<f32>(-0.5)));
+    let ok = m3(LMS_LAB, sign(l) * pow(abs(l), vec3<f32>(1.0 / 3.0)));
+    var lo = 0.0; var up = 1.0;
+    for (var i = 0; i < OK_STEPS; i++) {
+        let mid = 0.5 * (lo + up); let c = m3(LAB_LMS, vec3<f32>(ok.x, ok.y * mid, ok.z * mid)); let r = m3(LMS_P3, c * c * c);
+        if (min(r.x, min(r.y, r.z)) >= 0.0 && max(r.x, max(r.y, r.z)) <= top) { lo = mid; } else { up = mid; }
+    }
+    let c = m3(LAB_LMS, vec3<f32>(ok.x, ok.y * lo, ok.z * lo));
+    return clamp(m3(LMS_P3, c * c * c), vec3<f32>(0.0), vec3<f32>(top));
 }
 fn compress1(d: f32) -> f32 {
     if (d < 0.8) { return d; }
@@ -99,12 +114,23 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         q = vec3<f32>(Y) + k * (q - vec3<f32>(Y));
     }
-    let ach = max(q.x, max(q.y, q.z)); let safe = max(abs(ach), 1e-6);   // output.compress_gamut
-    let dd = (vec3<f32>(ach) - q) / safe;
-    q = vec3<f32>(ach) - vec3<f32>(compress1(dd.x), compress1(dd.y), compress1(dd.z)) * safe;
+    if (p.s.w > 0.5) { q = oklab_fit(q, p.g.w); } else {
+        let ach = max(q.x, max(q.y, q.z)); let safe = max(abs(ach), 1e-6);   // output.compress_gamut
+        let dd = (vec3<f32>(ach) - q) / safe;
+        q = vec3<f32>(ach) - vec3<f32>(compress1(dd.x), compress1(dd.y), compress1(dd.z)) * safe;
+    }
     dst[3u * px] = q.x; dst[3u * px + 1u] = q.y; dst[3u * px + 2u] = q.z;
 }
 """
+
+
+def _wgsl_m3(name, m):
+    rows = ", ".join("vec3<f32>(" + ", ".join(f"{v:.10f}" for v in r) + ")" for r in m)
+    return f"const {name} = array<vec3<f32>, 3>({rows});\n"
+
+
+DEVELOP_SHADER = (_wgsl_m3("P3_LMS", output.P3_TO_LMS_OK) + _wgsl_m3("LMS_LAB", output.LMS_TO_OKLAB) + _wgsl_m3("LAB_LMS", output.OKLAB_TO_LMS)
+                  + _wgsl_m3("LMS_P3", output.LMS_OK_TO_P3) + f"const OK_STEPS = {output.OKLAB_STEPS};\n" + DEVELOP_SHADER)
 _res = {}  # pipeline and LUT buffers kept between calls
 
 
@@ -129,8 +155,9 @@ def device():
     return _dev
 
 
-def develop(logH, delta, lut, grid, to_p3, low=0.0, mid=0.0, high=0.0, contrast=0.0, saturation=0.0, vibrance=0.0, gamut_scale=1.0):
-    """Whole display chain in one pass: log H -> film LUT -> Display P3 -> calibrate sliders -> gamut compression.
+def develop(logH, delta, lut, grid, to_p3, low=0.0, mid=0.0, high=0.0, contrast=0.0, saturation=0.0, vibrance=0.0, gamut_scale=1.0, gamut="channel", gamut_top=1.0):
+    """Whole display chain in one pass: log H -> film LUT -> Display P3 -> calibrate sliders -> gamut compression
+    (gamut="channel": output.compress_gamut with gamut_scale; "oklab": output.compress_gamut_constant_hue with hi=gamut_top).
     Same maths as Studio.develop_cpu, kept equal by tests/test_film.py. Row tiles stay under MAX_BUFFER."""
     dev = device(); lo, hi, n = grid
     if "develop" not in _res:
@@ -138,8 +165,8 @@ def develop(logH, delta, lut, grid, to_p3, low=0.0, mid=0.0, high=0.0, contrast=
     pipe = _res["develop"]; key = ("lut", id(lut))
     if key not in _res:
         _res[key] = (lut, dev.create_buffer_with_data(data=np.ascontiguousarray(lut, np.float32).ravel(), usage=wgpu.BufferUsage.STORAGE))  # keeps lut alive so its id stays valid
-    lb = _res[key][1]; U = np.zeros((7, 4), np.float32); U[:3, :3] = to_p3; U[3, :3] = delta; U[4, :3] = (lo, hi, n)
-    U[5] = (low / 200, mid / 200, high / 200, contrast / 200); U[6, :3] = (1 + saturation / 100, vibrance / 100, gamut_scale)
+    lb = _res[key][1]; U = np.zeros((7, 4), np.float32); U[:3, :3] = to_p3; U[3, :3] = delta; U[4] = (lo, hi, n, gamut_top)
+    U[5] = (low / 200, mid / 200, high / 200, contrast / 200); U[6] = (1 + saturation / 100, vibrance / 100, gamut_scale, 1.0 if gamut == "oklab" else 0.0)
     ub = dev.create_buffer_with_data(data=U, usage=wgpu.BufferUsage.UNIFORM)
     H, W, _ = logH.shape; rows = max(1, MAX_BUFFER // (W * 12)); out = np.empty(logH.shape, np.float32)
     for y in range(0, H, rows):

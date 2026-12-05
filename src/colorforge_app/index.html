@@ -94,7 +94,7 @@ input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;ba
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--text);margin-top:-5px;box-shadow:0 1px 4px #000}
 input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:2px;margin-bottom:12px}
-.seg button{flex:1;padding:4px 2px;border-radius:5px;color:var(--muted);font-size:11.5px}.seg button.on{background:var(--panel2);color:var(--amber2)}
+.seg button{flex:1;padding:4px 2px;border-radius:5px;color:var(--muted);font-size:11.5px}.seg button.on{background:var(--panel2);color:var(--amber2)}.seg button:disabled{opacity:.35;cursor:default}
 .switch{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:12px;width:100%}
 .switch i{width:28px;height:15px;border-radius:9px;background:var(--line2);position:relative;transition:.15s}.switch i:after{content:"";position:absolute;width:11px;height:11px;border-radius:50%;background:var(--text);left:2px;top:2px;transition:.15s}
 .switch.on i{background:var(--amber)}.switch.on i:after{left:15px}.switch[disabled]{opacity:.4;cursor:not-allowed}
@@ -251,7 +251,7 @@ const PHY=[
  {k:'clarity',l:'Clarity',tag:'0 = pure film',min:-1,max:1,step:.05,def:0,f:v=>Math.round(v*100)},
  {k:'grain',l:'Film grain',tag:'at 50',min:0,max:1,step:.05,def:.5,f:v=>Math.round(v*100)}];
 const COL=[{k:'interimage',l:'Dye separation',tag:'film at 100%',min:0,max:1.2,step:.01,def:.6,f:v=>Math.round(v/(film()?film().defaults.interimage:.6)*100)+'%'}];
-const VIEWS=[['lightbox','Lightbox'],['scan','Slide scan'],['projected','Projected']];
+const VIEWS=[['lightbox','Lightbox'],['scan','Slide scan'],['projected','Projected'],['projector','Projector']];
 const sg=v=>(v>0?'+':'')+Math.round(v);
 const NCAL=[
  {k:'brightness',l:'Brightness',min:-2,max:2,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' stops'},
@@ -271,7 +271,7 @@ if(NEGA){CAL.splice(0,CAL.length,...NCAL);PHY.splice(0,PHY.length,
  {k:'density',l:'Film density',tag:'exposure',min:-3,max:3,step:.1,def:0,f:v=>(v>0?'+':'')+v.toFixed(1)+' EV'},
  {k:'dye_sep',l:'Dye separation',tag:'measured at 100',min:0,max:2,step:.05,def:1,f:v=>Math.round(v*100)+'%'});COL.splice(0,COL.length);VIEWS.splice(0,VIEWS.length,['print','Print'],['negative','Negative'])}
 let S={},adj=Object.fromEntries(CAL.map(c=>[c.k,0]));adj.view='lightbox';Object.assign(adj,{hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0});
-let phys={film:'k14',lens:true,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'},fmt='jpeg_hdr',gen=-1,cmp=false,curPath=null;
+let phys={film:'k14',lens:true,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto',real_film_texture:false},fmt='jpeg_hdr',gen=-1,cmp=false,curPath=null;
 const NADJ0={view:'print',paper:'recommended',print_ev:0,red:0,green:0,blue:0,brightness:0,temp:0,tint:0,contrast:0,highlights:0,midtones:0,shadows:0,saturation:0,hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0};
 if(NEGA){adj={...NADJ0};phys={film:'kodak_portra_400',wb:'native',stops:'native',density:0,dye_sep:1,grain:true,halation:true,denoise:'auto',lens:true};fmt='jpeg'}
 const q=()=>new URLSearchParams(adj).toString();
@@ -295,6 +295,8 @@ const swDeblur=sw('swDeblur','Remove lens and sensor blur',()=>phys.deblur,v=>ph
 const swLens=sw('swLens','Lens correction',()=>phys.lens,v=>phys.lens=v);swLens.title='Vignetting, distortion and colour fringes, from the Lensfun database. Used only when the file names a lens Lensfun knows.';
 if(NEGA)$('inputSw').append(swDn,swLens);else $('inputSw').append(swDn,swLens,swDeblur);
 const swCam=sw('swCam','Keep camera sharpness',()=>phys.camera_sharp,v=>phys.camera_sharp=v);swCam.title='Off: fine contrast is mapped to this film, from its own data sheet. On: skips the film\'s light scatter and keeps the most detail the file has. Colour, edge effect and grain stay. No longer matches the sheet\'s MTF.';if(!NEGA)$('physics').prepend(swCam);
+const texViews=()=>{if(NEGA)return;const on=phys.real_film_texture;[...$('views').children].forEach(x=>{x.disabled=on;x.title=on?'Real Film Texture shows the slide as a film scanner sees it':''})};
+const swTex=sw('swTex','Real Film Texture',()=>phys.real_film_texture,v=>{phys.real_film_texture=v;texViews()});swTex.title='On: the slide as a real one: slide-camera metering, the film’s dye bleed and grain cloud, seen through a film scanner, and the image brought down to the film’s own resolution (smaller than the photo). Off: full photo resolution, lightbox, projector or screen view. Graded cards keep their fitted look; on them this only lowers the resolution.';if(!NEGA)$('physics').prepend(swTex);
 const W=colourWheels($('calibrate'),adj,()=>requestView());  // ChromeForge: on the film's layer exposures; NegaForge: on the paper's exposure
 COL.forEach(c=>{const s=slider(c,phys[c.k],v=>phys[c.k]=v,commitPhys);phyEls[c.k]=s;$('colour').append(s)});
 VIEWS.forEach(([k,l])=>{const b=el('button',k===adj.view?'on':'',l);b.onclick=()=>{adj.view=k;[...$('views').children].forEach(x=>x.classList.toggle('on',x===b));requestView()};$('views').append(b)});
@@ -377,11 +379,11 @@ async function buildStrip(){const files=await (await fetch('/api/files')).json()
 function openPath(p){curPath=p;post('/api/open',{path:p,physics:phys,purge:true});S.busy=true;mark(p);showBusy()}
 
 // ---- leaving a photo: offer to export an unsaved edit, then reset everything and free the memory
-const PHYS0={lens:true,camera_sharp:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'};  // the chosen film stays when changing photo
+const PHYS0={lens:true,camera_sharp:false,real_film_texture:false,grain:.5,micro:1,clarity:0,deblur:true,interimage:.6,denoise:'auto'};  // the chosen film stays when changing photo
 const editKey=()=>JSON.stringify([adj,{...phys,film:0,interimage:film()&&film().defaults?+(phys.interimage/film().defaults.interimage).toFixed(3):0}]);let cleanKey=null,savedKey=null;
 const isEdited=()=>gen>=0&&cleanKey!==null&&editKey()!==cleanKey&&editKey()!==savedKey;
 function resetAll(){CAL.forEach(c=>{adj[c.k]=0;calEls[c.k].set(0)});W.reset();adj.view='lightbox';[...$('views').children].forEach((x,i)=>x.classList.toggle('on',i===0));
-  Object.assign(phys,PHYS0,film()?film().defaults:{});Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));swDeblur.paint();swDn.paint();swLens.paint();swCam.paint();setCmp(false);V.split=.5;V.hi=null;V.token++;
+  Object.assign(phys,PHYS0,film()?film().defaults:{});Object.entries(phyEls).forEach(([k,s])=>s.set(phys[k]));swDeblur.paint();swDn.paint();swLens.paint();swCam.paint();swTex.paint();texViews();setCmp(false);V.split=.5;V.hi=null;V.token++;
   if(NEGA)negaReset();ENGINES.forEach(([k,,sub])=>setEng(k,null,sub));cleanKey=editKey();savedKey=null}
 const idle=async()=>{for(;;){const n=await (await fetch('/api/state')).json();if(!n.busy)return n;await new Promise(r=>setTimeout(r,300))}};
 function askKeep(){return new Promise(res=>{const f=S.formats.find(x=>x.id===fmt);$('askP').innerHTML=`<b>${S.file}</b> has changes that are not exported. Yes exports it as ${f.name} to the output folder. No discards them. Either way the sliders reset and its memory is freed.`;

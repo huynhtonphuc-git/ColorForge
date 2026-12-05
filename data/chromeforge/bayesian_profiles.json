@@ -1,0 +1,72 @@
+{
+ "velvia50": {
+  "C": [
+   [
+    0.0,
+    0.2568,
+    0.0069
+   ],
+   [
+    0.2313,
+    0.0,
+    0.5526
+   ],
+   [
+    0.0961,
+    0.2075,
+    0.0
+   ]
+  ],
+  "p": 2.233,
+  "neutral_offset": [
+   0.0602,
+   -0.0257
+  ],
+  "provenance": "Bayesian MAP + Laplace covariance fitted to Fuji R&D 49 Fig.11 + a measured transparency target, patent EP0442323 prior (assumption)",
+  "loocv_mean_hue_err_deg": 5.94,
+  "grey_mean_dE_ab": 2.62
+ },
+ "velvia100f": {
+  "C": [
+   [
+    0.0,
+    0.3535,
+    0.0001
+   ],
+   [
+    0.3518,
+    0.0,
+    0.2545
+   ],
+   [
+    0.0903,
+    0.1566,
+    0.0
+   ]
+  ],
+  "p": 1.552,
+  "neutral_offset": [
+   0.013,
+   -0.0417
+  ],
+  "provenance": "Bayesian MAP + Laplace covariance fitted to Fuji R&D 49 Fig.11 + a measured transparency target, patent EP0442323 prior (assumption)",
+  "loocv_mean_hue_err_deg": 4.42,
+  "grey_mean_dE_ab": 1.96
+ },
+ "provia": {
+  "neutral_offset": [
+   -0.0079,
+   -0.0364
+  ],
+  "provenance": "neutral offset fitted to a measured transparency target (measured)",
+  "grey_mean_dE_ab": 1.03
+ },
+ "e100": {
+  "neutral_offset": [
+   -0.0074,
+   -0.0632
+  ],
+  "provenance": "neutral offset fitted to a measured transparency target (measured)",
+  "grey_mean_dE_ab": 0.76
+ }
+}

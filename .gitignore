@@ -25,6 +25,7 @@
 !/data/
 /data/*
 !/data/looks/
+!/data/chromeforge/
 !/data/stocks/
 /data/stocks/*
 !/data/stocks/film_physics.json
@@ -52,6 +53,7 @@
 !/tests/
 /tests/*
 !/tests/test_film.py
+!/tests/test_chromeforge_v2.py
 !/tests/cineforge_engine_tests/
 
 !/third_party/

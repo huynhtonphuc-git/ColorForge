@@ -2,7 +2,7 @@
 
 ![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555)
 
-**Version 1.0, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Three modules work today: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, and **CineForge** grades a photo like a film still. Each simulates or measures rather than applying a preset. Camera raw works too.
+**Version 1.1, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Three modules work today: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, and **CineForge** grades a photo like a film still. Each simulates or measures rather than applying a preset. Camera raw works too.
 
 ![The same phone raw file: the phone's own preview on the left, ColorForge's Kodachrome Legacy card on the right](assets/gallery/mountain_before_after.jpg)
 
@@ -54,8 +54,8 @@ Most film looks are a colour table or a stack of slider settings applied to a fi
 
 - **It starts from the sensor, not a finished image.** Bayer raw is read as its mosaic and denoised there, using a noise model taken from the photo itself, then brought into one working space: scene-linear BT.2020, D65, 32-bit float. Values outside 0-1 are kept.
 - **Colour comes from dyes.** Scene light is projected onto each film's three layers, each layer's exposure sets a dye amount through the data-sheet curve, and the dyes filter the viewing light spectrally. Colour is an outcome of that chain rather than a target.
-- **Spatial effects are physical sizes.** Light scatter, edge effects between layers and grain are set in micrometres on the film frame, so they don't depend on pixel count. Output resolution always equals input resolution.
-- **Sharpness is non-linear, like chemistry.** Edge effects depend on local density, and each film's model is fitted to the MTF its maker printed.
+- **Spatial effects are physical sizes.** Light scatter, edge effects between layers and grain are set in micrometres on the film frame, so they don't depend on pixel count. Output resolution equals input resolution, except with ChromeForge's Real Film Texture switch on, which brings the image down to what the slide itself resolves.
+- **Sharpness is non-linear, like chemistry.** Light first scatters in the emulsion (with halation off the base on clear-base E-6 films), then a first-developer diffusion model couples edge effects and interimage between layers; each film's model is fitted to the MTF its maker printed.
 - **Grain follows the dye.** Grain is calibrated to the film's printed RMS granularity and is applied in dye amount, per layer, not added over the finished picture.
 - **Film and look are separate.** Film data stays as measured. "Legacy" and "Digital" cards add a bounded grade on top, labelled as a look, not as film.
 - **Input is routed by what the file is.** Bit depth, stacked versus single frame, and phone versus camera decide what happens; well-exposed high-bit files aren't "enhanced" just because they can be.
@@ -72,11 +72,15 @@ Most film looks are a colour table or a stack of slider settings applied to a fi
 
 Each card has its own curves, dyes, sensitivity, sharpness, grain and starting sliders. Also included: lens correction for camera raw, camera-sharpness and grain controls, Calibrate sliders, and a Painting oil effect. Export to HDR JPEG, JPEG, JPEG XL or linear DNG.
 
+**Viewing the slide.** Lightbox, scan, projected screen, or a 35 mm projector (tungsten lamp, lens veil, room flare). Out-of-gamut colours are mapped at constant hue.
+
+**Real Film Texture** (off by default). On, the photo is treated like a real slide: metered like a slide camera, developed with the film's dye bleed and grain cloud, seen through a film scanner, and brought down to the film's own resolution (about 4,500-4,800 px on the long side for most cards). Off, the photo keeps its full resolution.
+
 ## How it was calibrated
 
 Film data comes from manufacturers' published technical data sheets, read from the drawing paths where possible. Dye data was checked against published spectral measurements of developed film. The looks were recalibrated and fused from statistics of many publicly shared pictures and scans; they were measured only, and no third-party images are in this repository. Numbers in stock files carry a provenance label: `datasheet` or `assumption`.
 
-**Known issues, to be improved in the next update.** Velvia cards push greens too far toward yellow, because of how their grey balance is calibrated; other E-6 cards share the same cause to a lesser degree. Default exposure also runs dark, especially on backlit scenes.
+**Known issues, to be improved in the next update.** Ektachrome 100D now uses curves read from Kodak's data sheet, but its colour card has not been refitted to them yet. Default exposure runs dark on backlit scenes (Real Film Texture's slide meter does not pull down for highlights). The Velvia green cast of 1.0 is fixed: the couplings of Velvia 50 and 100F are now fitted with uncertainty to a measured target.
 
 **Be sceptical of the realism claim.** Interimage is not published by any maker and is an assumption, thickness and coupler structure in E-6 are only captured indirectly, the looks rest on small hand-picked sets, and no card has been checked against a real slide viewed next to the screen. Treat every card as an interpretation.
 
