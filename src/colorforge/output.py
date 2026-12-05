@@ -79,6 +79,33 @@ def gamut_scale(threshold=0.80, limit=1.20, power=1.2):
     return (limit - threshold) / (((1 - threshold) / (limit - threshold)) ** -power - 1) ** (1 / power)
 
 
+# Oklab (Ottosson 2020): XYZ (D65) -> LMS -> cube root -> Lab. Used by compress_gamut_constant_hue and by gpu.DEVELOP_SHADER.
+XYZ_TO_LMS_OK = np.array([[0.8190224379967030, 0.3619062600528904, -0.1288737815209879], [0.0329836539323885, 0.9292868615863434, 0.0361446663506424],
+                          [0.0481771893596242, 0.2642395317527308, 0.6335478284694309]])
+LMS_TO_OKLAB = np.array([[0.2104542683093140, 0.7936177747023054, -0.0040720430116193], [1.9779985324311684, -2.4285922420485799, 0.4505937096174110],
+                         [0.0259040424655478, 0.7827717124575296, -0.8086757549230774]])
+P3_TO_LMS_OK = XYZ_TO_LMS_OK @ rgb_to_xyz(SPACES["p3"]); LMS_OK_TO_P3 = np.linalg.inv(P3_TO_LMS_OK); OKLAB_TO_LMS = np.linalg.inv(LMS_TO_OKLAB)
+OKLAB_STEPS = 10  # bisection steps on the chroma scale: 2^-10 of the chroma
+
+
+def compress_gamut_constant_hue(p3, hi=1.0):
+    """Gamut compression at constant Oklab hue and lightness (ChromeForge v2, Proposal E): a pixel outside Display P3 [0, hi] keeps its
+    Oklab L and hue angle, and its chroma is scaled down (bisection) until every channel fits. Pixels inside are untouched. Channel-wise
+    compress_gamut bends the hue of saturated slide reds and yellows; this does not. hi > 1 (HDR) only fixes negative channels and
+    channels above hi. Same maths as gpu.DEVELOP_SHADER (tests/test_film.py)."""
+    x = np.asarray(p3, np.float32); need = (x.min(-1) < 0.0) | (x.max(-1) > hi)
+    if not need.any():
+        return x
+    sub = np.maximum(x[need].astype(np.float64), -0.5); lms = sub @ P3_TO_LMS_OK.T; ok = np.cbrt(lms) @ LMS_TO_OKLAB.T
+    lo = np.zeros(len(sub)); up = np.ones(len(sub))
+    for _ in range(OKLAB_STEPS):
+        mid = 0.5 * (lo + up); q = ((np.column_stack([ok[:, 0], ok[:, 1] * mid, ok[:, 2] * mid]) @ OKLAB_TO_LMS.T) ** 3) @ LMS_OK_TO_P3.T
+        inside = (q.min(1) >= 0.0) & (q.max(1) <= hi); lo = np.where(inside, mid, lo); up = np.where(inside, up, mid)
+    q = ((np.column_stack([ok[:, 0], ok[:, 1] * lo, ok[:, 2] * lo]) @ OKLAB_TO_LMS.T) ** 3) @ LMS_OK_TO_P3.T
+    out = x.copy(); out[need] = np.clip(q, 0.0, hi).astype(np.float32)
+    return out
+
+
 def write_hdr_jpeg(sdr_lin_p3, hdr_lin_p3, path, quality=95):
     """ISO 21496-1 / Ultra HDR JPEG via libultrahdr: SDR base (Display P3, sRGB transfer, 8-bit) + gain map computed
     from the HDR rendition (linear Display P3, 1.0 = 203 cd/m2 SDR reference white)."""

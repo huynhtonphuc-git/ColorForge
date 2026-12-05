@@ -317,7 +317,10 @@ def test_gpu_display_chain_matches_cpu(k64):
     s = studio.Studio.__new__(studio.Studio); M = np.linalg.inv(output.rgb_to_xyz(output.SPACES["p3"])) @ np.linalg.inv(output.XYZ_TO_BT2020)
     for a in (dict(), dict(exposure=0.5, temp=30, tint=-20, contrast=40, low=30, mid=-40, high=50, saturation=25, vibrance=60)):
         cpu = s.develop_cpu(logH, a, lut)
-        g = gpu.develop(logH, studio.adjust_offsets(a), lut["bt2020"], lut["grid"], M, a.get("low", 0), a.get("mid", 0), a.get("high", 0), a.get("contrast", 0), a.get("saturation", 0), a.get("vibrance", 0), output.gamut_scale())
+        g = gpu.develop(logH, studio.adjust_offsets(a), lut["bt2020"], lut["grid"], M, a.get("low", 0), a.get("mid", 0), a.get("high", 0), a.get("contrast", 0), a.get("saturation", 0), a.get("vibrance", 0), output.gamut_scale(), gamut="oklab")
+        assert np.abs(g - cpu).max() < 2e-3, np.abs(g - cpu).max()
+        cpu = s.develop_cpu(logH, a, lut, studio.HDR_TOP)
+        g = gpu.develop(logH, studio.adjust_offsets(a), lut["bt2020"], lut["grid"], M, a.get("low", 0), a.get("mid", 0), a.get("high", 0), a.get("contrast", 0), a.get("saturation", 0), a.get("vibrance", 0), output.gamut_scale(), gamut="oklab", gamut_top=studio.HDR_TOP)
         assert np.abs(g - cpu).max() < 2e-3, np.abs(g - cpu).max()
 
 

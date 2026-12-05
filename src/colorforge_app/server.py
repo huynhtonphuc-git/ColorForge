@@ -30,16 +30,22 @@ FILMS = [
     dict(id="e100g", name="Ektachrome E100G", process="E-6", era="2005–2012", ready=True, note="Kodak E-4024, vector curves. RMS 8. Interimage shared with Kodachrome: assumption", swatch=['#b0413e', '#a9a24b', '#2f7fa8']),
     dict(id="e100vs", name="Ektachrome E100VS", process="E-6", era="1999–2012", ready=True, note="Kodak E-163, vector curves. RMS 11. Interimage shared with Kodachrome: assumption", swatch=['#c1272d', '#8ea83c', '#1f6fb0']),
     dict(id="epn", name="Ektachrome EPN", process="E-6", era="to 2009", ready=True, note="Kodak E-27, vector curves. RMS 11. Interimage shared with Kodachrome: assumption", swatch=['#a84a42', '#a39f55', '#3d7e9f']),
-    dict(id="e100d", name="Ektachrome 100D", process="E-6", era="2000s", ready=True, note="Kodak 5285 curves, digitised by spectral_film_lut (MIT). RMS is the nearest printed value: assumption. Interimage: assumption", swatch=['#ad4641', '#a2a452', '#3581a6']),
+    dict(id="e100d", name="Ektachrome 100D", process="E-6", era="2000s", ready=True, note="Kodak H-1-5285 (2010) curves, MTF and granularity read from the sheet's vector paths. RMS 12.9 from the sheet. Interimage: assumption", swatch=['#ad4641', '#a2a452', '#3581a6']),
 ]
-_SHEET = dict(velvia50legacy=("Fuji AF3-0221E2", 9), velvia50digital=("Fuji AF3-0221E2", 9), provialegacy=("Fuji AF3-036E", 8), proviadigital=("Fuji AF3-036E", 8), k14legacy=("Kodak E-55", 10), k14digital=("Kodak E-55", 10), k14=("Kodak E-55", 10), k25=("Kodak E-55", 9), k200=("Kodak E-55", 16), velvia50=("Fuji AF3-0221E2", 9), velvia100f=("Fuji AF3-148E", 8), provia=("Fuji AF3-036E", 8), astia=("Fuji AF3-149E", 7), e100=("Kodak E-4024", 8), e100g=("Kodak E-4024", 8), e100vs=("Kodak E-163", 11), epn=("Kodak E-27", 11), e100d=("Kodak 5285", None))
+_SHEET = dict(velvia50legacy=("Fuji AF3-0221E2", 9), velvia50digital=("Fuji AF3-0221E2", 9), provialegacy=("Fuji AF3-036E", 8), proviadigital=("Fuji AF3-036E", 8), k14legacy=("Kodak E-55", 10), k14digital=("Kodak E-55", 10), k14=("Kodak E-55", 10), k25=("Kodak E-55", 9), k200=("Kodak E-55", 16), velvia50=("Fuji AF3-0221E2", 9), velvia100f=("Fuji AF3-148E", 8), provia=("Fuji AF3-036E", 8), astia=("Fuji AF3-149E", 7), e100=("Kodak E-4024", 8), e100g=("Kodak E-4024", 8), e100vs=("Kodak E-163", 11), epn=("Kodak E-27", 11), e100d=("Kodak H-1-5285", 12.9))
 _PROFILES = json.loads((ROOT / "data" / "stocks" / "film_physics.json").read_text()) if (ROOT / "data" / "stocks" / "film_physics.json").exists() else {}
+_BAYES = json.loads((ROOT / "data" / "chromeforge" / "bayesian_profiles.json").read_text()) if (ROOT / "data" / "chromeforge" / "bayesian_profiles.json").exists() else {}
 for _f in FILMS:  # what each card starts from, and where each part comes from
     _sheet, _rms = _SHEET[_f["id"]]; _bid = {"velvia50legacy": "velvia50", "velvia50digital": "velvia50", "provialegacy": "provia", "proviadigital": "provia"}.get(_f["id"], _f["id"]); _e6 = _bid in _PROFILES
     _ii = (_PROFILES[_bid].get("interimage_previous", _PROFILES[_bid]["interimage"]) if _bid != _f["id"] else _PROFILES[_bid]["interimage"]) if _e6 else 0.6  # graded cards keep their fitted value
+    _bay = _BAYES.get(_bid, {}) if _bid == _f["id"] else {}
+    if "C" in _bay:
+        _ii = 1.0  # ChromeForge v2: the slider is the absolute coupling; 1.0 = the Bayesian fit
     _f["defaults"] = dict(interimage=_ii, grain=0.5, micro=1.0, clarity=0.0, camera_sharp=False)
     _f["tags"] = dict(micro="film at 100", grain=(f"2x RMS {_rms} at 50" if _rms else "2x film at 50") if _e6 else f"RMS {_rms} at 50")
     _f["sources"] = dict(sheet=_sheet, interimage=("fitted to Fuji R&D No.49, inside the E-6 patent window" if _bid == _f["id"] and "interimage_fit" in _PROFILES[_bid] else "assumption, E-6 patent middle") if _e6 else "assumption, tuned on scans", grain=(f"{_sheet}, RMS {_rms}" if _rms else "assumption, RMS 8") if _e6 else f"RMS {_rms} at the middle")
+    if "C" in _bay:
+        _f["sources"]["interimage"] = "Bayesian fit to Fuji R&D No.49 and a measured target, E-6 patent prior"
 for _f in FILMS:
     if _f["id"] in ("velvia50legacy", "velvia50digital", "provialegacy", "proviadigital"):
         _f["defaults"].update(micro=0.6); _f["tags"]["micro"] = "card default at 60"; _f["sources"]["sheet"] = _f["sources"]["sheet"] + ", then a fitted look"
@@ -88,8 +94,8 @@ def clean(o):
 
 
 def capture_info(s):
-    r = s.rep; cap = r.get("capture") or {}; H, W = s.scene.shape[:2]
-    return clean(dict(make=r.get("make"), model=r.get("model"), width=W, height=H, iso=cap.get("iso"), exposure_s=cap.get("exposure_s"), fnumber=cap.get("fnumber"), focal_mm=cap.get("focal_mm"),
+    r = s.rep; cap = r.get("capture") or {}; H0, W0 = s.scene.shape[:2]; H, W = (s.logH.shape[:2] if getattr(s, "res", None) else (H0, W0))  # the film image's size (smaller with Real Film Texture)
+    return clean(dict(make=r.get("make"), model=r.get("model"), width=W, height=H, input_width=W0, input_height=H0, film_resolution=getattr(s, "res", None), iso=cap.get("iso"), exposure_s=cap.get("exposure_s"), fnumber=cap.get("fnumber"), focal_mm=cap.get("focal_mm"),
                       white_k=(r.get("colour") or {}).get("cct_K"), source_class=r.get("source_class"), wb_source=(r.get("colour") or {}).get("wb_source"), note=r.get("note"), clipped_pct=(r.get("stats") or {}).get("clipped_pixels_pct")))
 
 
@@ -142,7 +148,7 @@ def worker():
                     eng.open(str(s.path), arg); s = eng.current
                 else:
                     eng.run_physics(s, arg)
-                set_state(physics=s.physics, plan=clean(s.plan), auto_ev=round(s.auto_ev, 2), exposure_info=clean(getattr(s, "exp_rep", None)), seconds=dict(s.seconds), generation=state["generation"] + 1)
+                set_state(physics=s.physics, plan=clean(s.plan), capture=capture_info(s), auto_ev=round(s.auto_ev, 2), exposure_info=clean(getattr(s, "exp_rep", None)), seconds=dict(s.seconds), generation=state["generation"] + 1)
             elif kind == "export":
                 eng = cur(); rec = eng.export(arg["adjust"], arg["format"], OUT); s = eng.current
                 set_state(exports=[clean(rec)] + state["exports"][:19], seconds=dict(s.seconds))
