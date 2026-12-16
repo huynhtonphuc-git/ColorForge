@@ -71,14 +71,14 @@ def test_b_tir_and_film_resolution(k64):
 
 
 def test_c_physical_grain_rms_shadows_seed(k64):
+    import granularity  # ISO meter (2026-12-05): gross diffuse visual density 1.0, 48 um circle; the old unit-dye meter read 1.2x high
     v_k = grain.unit_visual_density(k64, film.CMF[:, 1], colour.sd_blackbody(3200, film.SHAPE).values); upx = 8.82
-    a_ref = np.array([float(np.interp(1.0, k64.D[::-1, 1], k64.amounts[::-1, c])) for c in range(3)])
+    a_ref, _ = pg.iso_reference(k64)
     lh = np.array([np.interp(a_ref[c], k64.amounts[::-1, c], k64.loge[::-1]) for c in range(3)], np.float32)
-    g = pg.apply(k64, np.zeros((512, 512, 3), np.float32) + lh, upx, v_k, strength=1.0, seed=1)
-    amt = np.stack([np.interp(g[..., c], k64.loge, k64.amounts[:, c]) for c in range(3)], -1) - a_ref
-    r = 24.0 / upx; R = int(r) + 2; yy, xx = np.mgrid[-R:R + 1, -R:R + 1]; disc = ((xx ** 2 + yy ** 2) <= r * r).astype(np.float32); disc /= disc.sum()
-    rms = float(cv2.filter2D((amt @ v_k).astype(np.float32), -1, disc)[R:-R, R:-R].std() * 1000.0)
-    assert abs(rms / k64.rms - 1.0) < 0.15  # 48 um aperture RMS = the sheet's
+    g = pg.apply(k64, np.zeros((768, 768, 3), np.float32) + lh, upx, strength=1.0, seed=1)
+    amt = np.stack([np.interp(g[..., c], k64.loge, k64.amounts[:, c]) for c in range(3)], -1)
+    rms = granularity.rms_granularity(granularity.visual_density(k64.base + amt @ k64.dye.T), upx)
+    assert abs(rms / k64.rms - 1.0) < 0.08  # 48 um aperture RMS = the sheet's
     a_hi = np.array([float(np.interp(3.1, k64.D[::-1, 1], k64.amounts[::-1, c])) for c in range(3)])
     p_hi = np.zeros((128, 128, 3), np.float32) + np.array([np.interp(a_hi[c], k64.amounts[::-1, c], k64.loge[::-1]) for c in range(3)], np.float32)
     g_hi = pg.apply(k64, p_hi, upx, v_k, strength=1.0, seed=2)
