@@ -109,6 +109,62 @@ def apply_dir_iie(h_log, D_0, D_sub, film, pixel_pitch_um, cfg):
     ratio = D / np.maximum(D_0, 1e-8); return D, D_sub * ratio[:, :, None, :]
 
 
+ISO_GRAIN = True  # NegaForge grain (2026-12-05): two-scale dye-cloud grain calibrated to each film's 48 um diffuse RMS per Status M layer
+# (data_rebuilt/granularity.json, provenance per film) in place of the engine's stage 5, which gives every film the same grain (~5 RMS green)
+NEG_CLOUD_UM = 4.5  # negative dye-cloud scale, `assumption` (as ChromeForge's E-6; literature 1-15 um); clumps and layer correlation: grain_field.py
+_GRAN = {}
+
+
+def film_granularity(film_stock):
+    """(rms_net1 R/G/B in density, shape grid, shape per layer) for this film, or None when absent."""
+    import json
+    from pathlib import Path
+    if not _GRAN:
+        f = Path(get_db().data_dir) / "granularity.json"
+        _GRAN.update(json.loads(f.read_text()) if f.exists() else {"films": {}, "net_density_grid": []})
+    e = _GRAN["films"].get(film_stock)
+    if e is None:
+        return None
+    return (np.array([e["rms_net1"][c] for c in "RGB"]) / 1000.0, np.asarray(_GRAN["net_density_grid"], float),
+            np.array([e["shape"][c] for c in "RGB"], float))
+
+
+def status_m_jacobian(film, D_cmy):
+    """d(Status M R,G,B)/d(dye density C,M,Y) at D_cmy (3,)."""
+    db = get_db(); f = lambda d: -np.log10(np.maximum(_T_neg(np.asarray(d, float)[None, None, :], film)[0, 0] @ db.status_M, 1e-12))
+    m0, h = f(D_cmy), 1e-4
+    return np.stack([(f(D_cmy + h * np.eye(3)[k]) - m0) / h for k in range(3)], 1)
+
+
+def iso_grain(D_cmy, D_sub, film, pixel_pitch_um, cfg):
+    """Two-scale dye-cloud grain on the negative's dye densities, calibrated so a flat neutral patch at net density 1.0 reads each
+    film's sheet RMS per Status M layer through the 48 um aperture (granularity.py meter); sigma follows the sheet's sigma(D_net) shape
+    per layer. Falls back to the engine's stage 5 for a film without granularity data."""
+    import grain_field
+    g = film_granularity(cfg.film_stock)
+    if g is None:
+        return P.apply_stage5_stochastic_grain(D_cmy, D_sub, film, pixel_pitch_um, cfg)
+    target, grid, shape = g
+    # neutral reference: dye densities whose Status M net density is 1.0 on every layer (solve 3x3, two Newton steps)
+    db = get_db(); dmin = -np.log10(np.maximum(_T_neg(np.zeros((1, 1, 3)), film)[0, 0] @ db.status_M, 1e-12))
+    d = np.ones(3)
+    for _ in range(3):
+        m = -np.log10(np.maximum(_T_neg(d[None, None, :], film)[0, 0] @ db.status_M, 1e-12)) - dmin
+        d = np.maximum(d + np.linalg.solve(status_m_jacobian(film, d), 1.0 - m), 0.05)
+    J = status_m_jacobian(film, d)
+    gain, rho = grain_field.two_scale_calibration(NEG_CLOUD_UM, pixel_pitch_um)
+    Rho = np.full((3, 3), rho); np.fill_diagonal(Rho, 1.0)
+    s = target / np.diag(J)
+    for _ in range(20):  # per-dye sigma so that diag(J S Rho S J^T) = target^2
+        C = J @ (np.outer(s, s) * Rho) @ J.T; s = s * target / np.sqrt(np.diag(C))
+    rng = np.random.default_rng(cfg.grain_seed); out = np.empty_like(D_cmy)
+    for k, n in enumerate(grain_field.two_scale(D_cmy.shape[:2], 3, NEG_CLOUD_UM, pixel_pitch_um, rng)):
+        Dk = D_cmy[..., k]
+        sig = (s[k] * gain) * np.interp(Dk * J[k, k], grid, shape[k])  # local net density of the layer ~ its dye density x d(StatusM)/d(dye)
+        out[..., k] = np.maximum(Dk + sig * n, 0.0)
+    return out
+
+
 FAST_BLUR = False  # app: OpenCV's separable Gaussian for the engine's blurs (same sigma, reflected edges; float differences only). Off for the baseline check
 
 
@@ -144,7 +200,10 @@ def develop_negative(raw_rgb, cfg, spectra=True):
         D_DIR, D_sub_DIR = apply_dir_iie(h_log, D_0, D_sub, film, pixel_pitch_um, cfg)
     else:
         D_DIR, D_sub_DIR = P.apply_stage4_dir_couplers(D_0, D_sub, pixel_pitch_um, cfg)
-    D_cmy = P.apply_stage5_stochastic_grain(D_DIR, D_sub_DIR, film, pixel_pitch_um, cfg)
+    if ISO_GRAIN and cfg.enable_grain:
+        D_cmy = iso_grain(D_DIR, D_sub_DIR, film, pixel_pitch_um, cfg)
+    else:
+        D_cmy = P.apply_stage5_stochastic_grain(D_DIR, D_sub_DIR, film, pixel_pitch_um, cfg)
     if not spectra:
         return dict(D_neg_cmy=D_cmy, pixel_pitch_um=pixel_pitch_um, film_stock=cfg.film_stock)
     status_M = np.empty_like(D_cmy); light = np.empty_like(D_cmy); xyz_light = np.empty_like(D_cmy); s6 = None

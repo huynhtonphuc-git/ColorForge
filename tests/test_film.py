@@ -243,7 +243,7 @@ def test_graded_cards_keep_the_film_and_have_their_own_table():
 
 def test_grain_slider_gives_twice_the_grain_on_every_card():
     import studio
-    assert studio.GRAIN_GAIN == 2.0 and studio.film_defaults("k14")["grain"] == 0.5 and studio.film_defaults("k14legacy")["grain"] == 1.0
+    assert studio.GRAIN_GAIN == 1.5 and studio.film_defaults("k14")["grain"] == 0.5 and studio.film_defaults("k14legacy")["grain"] == 1.0
     st = studio.Studio(); sc = np.full((512, 512, 3), 0.18, np.float32)
     class S:
         pass

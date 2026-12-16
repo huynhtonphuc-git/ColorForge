@@ -95,7 +95,7 @@ P3_Y = np.array([0.2290, 0.6917, 0.0793], np.float32)
 WHEEL_ZONES = dict(highlights=(0.6, 0.35), midtones=(0.0, 0.35), shadows=(-0.9, 0.4))  # colour wheels: centre, width in log10 H about the film's grey (`assumption`, by eye)
 WHEEL_SCALE = 0.12  # log10 H at amount 100, as NegaForge's (`assumption`)
 MAX_CACHE_BYTES = 6e9
-GRAIN_GAIN = 2.0  # user choice: the Film grain slider gives twice its former strength everywhere. Slider 75 on Kodachrome 64 is about 1.5x its sheet RMS, what a half frame gives (24 mm against 36 mm)
+GRAIN_GAIN = 1.5  # user choice 2026-12-05 (was 2.0): the default Film grain slider (0.5) gives 1.5x the sheet RMS at the ISO reference, about what a half frame shows (24 mm against 36 mm)
 PHYSICS_MEMORY = 3  # renders kept per photo, so going back to a film or setting is instant
 GREY_AFTER_INTERIMAGE = True  # the card's grey-balance offset is applied after interimage, not before: before, interimage read the offset
 # as colour and amplified it into a cast (real ColorChecker, Sony A7 II: E100G greys b* +5.6..+8.0, Velvia 50 a* +7.4; research/analysis/v06/cf_chart_samples.py)

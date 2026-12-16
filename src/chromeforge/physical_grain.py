@@ -8,74 +8,52 @@
      deep shadows (matches the 28 K-14 scans: 0.024 -> 0.044 -> 0.051)
   4. Compound-Poisson skew with a smooth Cornish-Fisher limit, so dense shadows keep their grain (dye_clouds zeroed it when w < 1e-3)
   5. Weak cross-layer correlation from shared first-developer iodide fluctuations
+  6. (2026-12-05) Two scales: fine dye clouds nearly independent per layer plus 15 um grain clumps mostly shared by the layers, fitted
+     to private non-JPEG Kodachrome scans (chroma/luma 0.35 at 11 um, was 0.52: the red/green/blue speckle); noise fields in the
+     shared core grain_field.py
+  7. (2026-12-05) ISO reference: the sheet RMS is met at gross diffuse visual density 1.0 (ISO 5-3, illuminant A x V) with the exact
+     visual-density slope per dye there; measured by granularity.py at 0.97-0.99 x the sheet at 2-12 um pitch (was 1.17-1.28 x)
 
 Provenance: RMS granularity at D 1.0 through 48 um `datasheet`; cloud size (3.0 um K-14, 4.5 um E-6) `assumption` (literature 1-15 um);
-crowding eta 0.45 `assumption` (Trabka 1971, checked on 28 K-14 scans); layer correlation 0.15 `assumption`.
+crowding eta 0.45 `assumption` (Trabka 1971, checked on 28 K-14 scans); layer correlation 0.15 `assumption`;
+clumps: see grain_field.py.
 """
-import cv2
 import numpy as np
-from scipy.special import j1
 
 import fastops
+import granularity
 
-APERTURE_UM = 48.0
+from grain_field import APERTURE_UM, CLUMP_CORR, CLUMP_UM, CLUMP_WEIGHT, aperture_variance  # noqa: F401  (shared core, 2026-12-05)
+from grain_field import cloud_field as _cloud_field
 
 
 def parseval_aperture_gain(cloud_um, um_per_px, aperture_um=APERTURE_UM):
-    """Exact 2D discrete Parseval calibration (< 1 ms): returns the multiplier k so that a
-    unit-variance 2D white noise filtered with the exact same discrete kernel used by _cloud_field
-    and renormalized to unit pixel std reads std = 1/k through a 48 um circular aperture."""
-    sig_px = float(cloud_um) / float(um_per_px)
-    N = 128
-    # Exact 1D discrete impulse response of _cloud_field along one axis
-    imp = np.zeros((N, N), np.float32)
-    imp[N // 2, N // 2] = 1.0
-    if sig_px >= 0.30:
-        ker = cv2.GaussianBlur(imp, (0, 0), float(sig_px), borderType=cv2.BORDER_CONSTANT)
-    elif sig_px >= 0.08:
-        w1 = float(np.exp(-0.5 / (sig_px * sig_px)))
-        k1 = np.array([w1, 1.0, w1], np.float32)
-        k1 /= k1.sum()
-        ker = cv2.sepFilter2D(imp, -1, k1, k1, borderType=cv2.BORDER_CONSTANT)
-    else:
-        ker = imp
-    # Normalized kernel PSD so pixel variance == 1.0 (sum |K|^2 / N^2 -> unit pixel variance)
-    ker = ker / np.sqrt(float(np.sum(ker * ker)))
-    H2 = np.abs(np.fft.rfft2(np.fft.ifftshift(ker))) ** 2  # (N, N//2 + 1)
-
-    fy = np.fft.fftfreq(N, d=float(um_per_px))[:, None]
-    fx = np.fft.rfftfreq(N, d=float(um_per_px))[None, :]
-    f = np.sqrt(fy * fy + fx * fx)
-    arg = np.pi * aperture_um * f
-    mtf_ap = np.where(arg > 1e-6, 2.0 * j1(arg) / np.where(arg > 1e-6, arg, 1.0), 1.0)
-    # Weights for rfft2 symmetry (DC and Nyquist columns counted once, interior columns twice)
-    w_col = np.full(N // 2 + 1, 2.0)
-    w_col[0] = 1.0
-    if N % 2 == 0:
-        w_col[-1] = 1.0
-    var_ap = float(np.sum(H2 * (mtf_ap ** 2) * w_col[None, :]) / (N * N))
-    return 1.0 / np.sqrt(max(var_ap, 1e-12))
+    """Gain k = 1/sqrt(aperture variance): k x a unit-pixel-variance _cloud_field reads std 1 through the aperture."""
+    return 1.0 / np.sqrt(max(aperture_variance(cloud_um, um_per_px, aperture_um), 1e-12))
 
 
-def _cloud_field(shape, sig_px, rng):
-    """Zero-mean unit-variance spatially correlated dye-cloud noise field at ANY pixel pitch."""
-    n = rng.standard_normal(shape, dtype=np.float32)
-    if sig_px >= 0.30:
-        n = cv2.GaussianBlur(n, (0, 0), float(sig_px), borderType=cv2.BORDER_REFLECT)
-    elif sig_px >= 0.08:
-        w1 = float(np.exp(-0.5 / (sig_px * sig_px)))
-        k1 = np.array([w1, 1.0, w1], np.float32)
-        k1 /= k1.sum()
-        n = cv2.sepFilter2D(n, -1, k1, k1, borderType=cv2.BORDER_REFLECT)
-    std = float(n[::4, ::4].std()) if (shape[0] >= 128 and shape[1] >= 128) else float(n.std())
-    if std > 1e-6:
-        n /= np.float32(std)
-    return n
+_ISO_REF = {}
 
 
-def apply(stock, logH, um_per_px, v_k, cloud_um=None, strength=1.0,
-          crowding_eta=0.45, layer_corr=0.15, seed=0, skew=True):
-    """Apply physical crowded-emulsion dye-cloud grain per layer, returning new logH (float32)."""
+def iso_reference(stock):
+    """Neutral-scale dye amounts at gross diffuse visual density 1.0 and d(visual density)/d(amount) per dye there."""
+    key = (stock.name, id(stock))
+    if key not in _ISO_REF:
+        sd = lambda a: stock.base + np.asarray(a) @ stock.dye.T
+        V = granularity.visual_density(sd(stock.amounts))
+        a_ref = np.array([float(np.interp(1.0, V[::-1], stock.amounts[::-1, c])) for c in range(3)])
+        h = 1e-4; v0 = float(granularity.visual_density(sd(a_ref)))
+        dv = np.array([(float(granularity.visual_density(sd(a_ref + h * np.eye(3)[c]))) - v0) / h for c in range(3)])
+        _ISO_REF[key] = (a_ref, dv)
+    return _ISO_REF[key]
+
+
+def apply(stock, logH, um_per_px, v_k=None, cloud_um=None, strength=1.0,
+          crowding_eta=0.45, layer_corr=0.15, seed=0, skew=True,
+          clump_um=CLUMP_UM, clump_weight=CLUMP_WEIGHT, clump_corr=CLUMP_CORR):
+    """Apply physical crowded-emulsion dye-cloud grain per layer, returning new logH (float32).
+    Two scales: fine dye clouds (cloud_um, nearly independent per layer, layer_corr) and grain clumps (clump_um, mostly shared
+    across layers, clump_corr) carrying clump_weight of the pixel variance. clump_weight=0 gives the one-scale grain of v2."""
     if strength <= 0.0:
         return np.asarray(logH, np.float32)
 
@@ -86,22 +64,30 @@ def apply(stock, logH, um_per_px, v_k, cloud_um=None, strength=1.0,
     rng = np.random.default_rng(seed)
     cv = fastops.curves(stock)
     sig_px = float(cloud_um) / float(um_per_px)
-    gain = parseval_aperture_gain(cloud_um, um_per_px, APERTURE_UM)
+    w_c = float(np.clip(clump_weight, 0.0, 1.0))
+    clump_px = float(clump_um) / float(um_per_px)
+    v_fine = aperture_variance(cloud_um, um_per_px, APERTURE_UM)
+    v_clump = aperture_variance(clump_um, um_per_px, APERTURE_UM) if w_c > 0 else 0.0
+    gain = 1.0 / np.sqrt(max((1.0 - w_c) * v_fine + w_c * v_clump, 1e-12))
+    # layer correlation as read through the 48 um aperture (the clumps dominate there)
+    rho_ap = ((1.0 - w_c) * v_fine * layer_corr + w_c * v_clump * clump_corr) / max((1.0 - w_c) * v_fine + w_c * v_clump, 1e-12)
 
-    # Reference dye amounts at gross visual density 1.0 (Kodak E-55 / Fuji PIB standard)
-    a_ref = np.array([float(np.interp(1.0, stock.D[::-1, 1], stock.amounts[::-1, c])) for c in range(3)])
+    # ISO reference (2026-12-05): dye amounts on the neutral scale at gross diffuse visual density 1.0 (ISO 5-3, illuminant A x V),
+    # and the local slope of visual density per dye there; v_k (unit-dye visual density) is no longer used: it read 1.17-1.28x high
+    a_ref, dv_da = iso_reference(stock)
     a_max = np.array([float(cv.amax[c]) for c in range(3)])
 
     # per-layer sigma proportional to sqrt(a_ref), scaled so the visual sum (with layer correlation rho:
     # var = sum v_k^2 s_k^2 + rho sum_{j != k} v_j v_k s_j s_k) through the 48 um aperture equals the sheet's RMS x strength
     raw_s = np.sqrt(np.maximum(a_ref, 1e-4))
-    v = np.asarray(v_k, np.float64) * raw_s
-    cov_sum = float(np.sum(v * v) + layer_corr * (np.sum(v) ** 2 - np.sum(v * v)))
+    v = dv_da * raw_s
+    cov_sum = float(np.sum(v * v) + rho_ap * (np.sum(v) ** 2 - np.sum(v * v)))
     target_vis_sig = (float(stock.rms) / 1000.0) * float(gain) * float(strength)
     scale_sig = target_vis_sig / np.sqrt(max(cov_sum, 1e-12))
     sig_ref = raw_s * scale_sig
 
     shared = _cloud_field(logH.shape[:2], sig_px, rng) if layer_corr > 0 else None
+    shared_clump = _cloud_field(logH.shape[:2], clump_px, rng) if (w_c > 0 and clump_corr > 0) else None
     out = np.empty_like(logH)
 
     for k in range(3):
@@ -119,6 +105,11 @@ def apply(stock, logH, um_per_px, v_k, cloud_um=None, strength=1.0,
             n = np.float32(np.sqrt(layer_corr)) * shared + np.float32(np.sqrt(1.0 - layer_corr)) * n_ind
         else:
             n = n_ind
+        if w_c > 0:
+            m = _cloud_field(a.shape, clump_px, rng)
+            if shared_clump is not None:
+                m = np.float32(np.sqrt(clump_corr)) * shared_clump + np.float32(np.sqrt(1.0 - clump_corr)) * m
+            n = np.float32(np.sqrt(1.0 - w_c)) * n + np.float32(np.sqrt(w_c)) * m
 
         if skew:
             # Smooth compound-Poisson lognormal skew with exact Cornish-Fisher fallback as w -> 0 (NEVER zeros out!)
