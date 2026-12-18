@@ -19,6 +19,7 @@ from scipy.special import j0
 
 import acutance2
 import fastops
+import film_develop
 import interimage
 
 KODACHROME_64_PDE = dict(
@@ -71,6 +72,9 @@ def build_params(stock, profile=None, texture=False, interimage_strength=None, m
         prm["K_um"] = tuple(k * v for v in a["K_um"]); prm["A"] = float(a["A"]) * g; prm["interimage_strength"] = float(profile["interimage"])
         if profile.get("interimage_fit"):
             prm["C"] = profile["interimage_fit"]["C"]; prm["p"] = profile["interimage_fit"]["p"]
+    if film_develop.file(stock).exists():  # user decision 2026-12-16: the simulated development replaces stages 2a and 2b. Card defaults = as simulated
+        plain = A_NO_BLEED[speed] if k14 else (float(profile["acutance"]["A"]) if profile else prm["A"])
+        prm["sim"] = dict(colour=float(prm["interimage_strength"]), edges=prm["A"] / plain if plain else 1.0)   # the slider's default; more edge where the texture's dye bleed takes some away
     if not texture:
         prm["sigma_bleed_um"] = (0.0, 0.0, 0.0)
     if camera_sharp:
@@ -123,11 +127,14 @@ def apply(stock, logH, prm, pitch_um, phone=None):
             lh[..., k] = logH[..., k]
 
     # stage 2a: interlayer inhibitor diffusion (interimage), neutral-compensated so greys stay grey
+    sim = prm.get("sim")
+    if sim:  # baked simulation of the film's own process instead of 2a and 2b; the sliders scale it
+        lh = film_develop.apply(stock, lh, pitch_um, colour=float(prm["interimage_strength"]) / sim["colour"], edges=prm["strength"] * sim["edges"])
     cv = fastops.curves(stock); p_exp = float(prm["p"]); C = interimage.couplings(stock, prm) * float(prm["interimage_strength"])
     n_steps = int(prm.get("n_steps", 2)); dt = np.float32(1.0 / n_steps); l_inter = float(prm["l_inter_um"])
     H_inter = (1.0 / (1.0 + np.float32((2.0 * np.pi * l_inter) ** 2) * f2)).astype(np.float32)
     gtab = [np.clip(1.0 - tab / amax, 0.0, 1.0) ** p_exp for tab, amax in zip(cv.a, cv.amax)]
-    if np.abs(C).max() > 0:
+    if np.abs(C).max() > 0 and not sim:
         for _ in range(n_steps):
             gb = [_fft_filter(fastops.table(lh[..., k], cv.x0, cv.step, gtab[k]), H_inter, pad, shape) for k in range(3)]
             nxt = lh.copy()
@@ -144,7 +151,9 @@ def apply(stock, logH, prm, pitch_um, phone=None):
     out = np.empty_like(lh); info = dict(C=C.round(4).tolist(), l_inter_um=l_inter, halation=list(prm["halation"]), r_tir_um=prm["r_tir_um"], sigma_bleed_um=list(sb), layers={})
     for k in range(3):
         amax = cv.amax[k]; s = 1.0 - cv.amount(lh[..., k], k) / np.float32(amax)
-        s_ref = 1.0 - float(np.interp(lh_ref, stock.loge, stock.amounts[:, k])) / amax; beta = prm["A"] / max(s_ref, 1e-3) * prm["strength"]
+        s_ref = 1.0 - float(np.interp(lh_ref, stock.loge, stock.amounts[:, k])) / amax; beta = 0.0 if sim else prm["A"] / max(s_ref, 1e-3) * prm["strength"]
+        if sim and not float(sb[k]) > 0:
+            out[..., k] = lh[..., k]; info["layers"]["RGB"[k]] = dict(K_um=round(prm["K_um"][k], 2), development="simulated"); continue
         s_eff = np.clip(s + np.float32(beta) * s * (s - _fft_filter(s, B, pad, shape)), 0.0, 1.0) if beta > 0 else s
         a_eff = np.float32(amax) * (1.0 - s_eff)
         if float(sb[k]) > 0:

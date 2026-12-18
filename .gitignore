@@ -41,6 +41,7 @@
 !/data/stocks/ektachrome_e100vs.cfstock.json
 !/data/stocks/ektachrome_epn.cfstock.json
 !/data/stocks/ektachrome_100d_sheet.cfstock.json
+!/data/stocks/develop/
 
 !/env/
 /env/*
@@ -55,7 +56,9 @@
 !/tests/test_film.py
 !/tests/test_chromeforge_v2.py
 !/tests/test_grain_iso.py
+!/tests/test_film_develop.py
 !/tests/cineforge_engine_tests/
+!/tests/reversalforge_tests/
 
 !/third_party/
 /third_party/*
