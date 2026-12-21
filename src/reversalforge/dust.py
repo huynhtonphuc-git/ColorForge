@@ -9,7 +9,6 @@ mask is returned (and written with the export), as for every repair step in Colo
 Thresholds and sizes are `assumption` (set on the Reflex Lab Pro 100 test roll, 2026-11-17)."""
 import cv2
 import numpy as np
-from scipy import ndimage
 
 K_SIGMA = 7.0        # a speck must stand this many grain sigmas above its surroundings
 MIN_STEP = 0.05      # and at least this much density (log10)
@@ -36,6 +35,14 @@ SCRATCH_ASPECT, SCRATCH_LEN = 5.0, 40  # clear specks count only as long thin li
 
 def _grain_sigma(D):
     hp = D - cv2.GaussianBlur(D, (0, 0), 2.0); return 1.4826 * np.median(np.abs(hp - np.median(hp)), axis=(0, 1))
+
+
+def _label_max(v, ll, order, starts, n):
+    """Per-label maximum of v (H, W) over labels 1..n-1, from the labelled pixels only (the same as ndimage.maximum, without
+    sorting the whole picture). ll: labels of the labelled pixels; order sorts them; starts: first index of each label."""
+    out = np.zeros(n, v.dtype)
+    out[1:] = np.maximum.reduceat(v[ll[0], ll[1]][order], starts)
+    return out
 
 
 PASSES = ("dust", "hair", "scratch", "flat")
@@ -68,9 +75,9 @@ def detect(D, film_mask=None, scale=1.0, passes=PASSES):
             continue
         area = st[1:, 4]; idx = np.arange(1, n)
         lvl = cv2.blur(s.min(-1), (16 * r + 1, 16 * r + 1)); lvl = np.maximum(lvl, 0.5 * float(np.median(lvl)))  # local grain level: grain grows with density
-        ids = np.arange(n)
-        peak = np.stack([ndimage.maximum(s[..., c], lab, ids) for c in range(3)], -1)
         yy, xx = np.nonzero(lab); ll = lab[yy, xx]; cnt = np.maximum(np.bincount(ll, minlength=n), 1)
+        order = np.argsort(ll, kind="stable"); starts = np.concatenate([[0], np.cumsum(cnt[1:])[:-1]])  # every label 1..n-1 has pixels
+        peak = np.stack([_label_max(s[..., c], (yy, xx), order, starts, n) for c in range(3)], -1)
         my, mx = np.bincount(ll, yy, n) / cnt, np.bincount(ll, xx, n) / cnt
         syy = np.bincount(ll, yy * yy, n) / cnt - my ** 2; sxx = np.bincount(ll, xx * xx, n) / cnt - mx ** 2; sxy = np.bincount(ll, xx * yy, n) / cnt - mx * my
         tr, det = syy + sxx, syy * sxx - sxy ** 2; dsc = np.sqrt(np.maximum(tr * tr / 4 - det, 0)); l1, l2 = tr / 2 + dsc, np.maximum(tr / 2 - dsc, 0)
@@ -93,7 +100,7 @@ def detect(D, film_mask=None, scale=1.0, passes=PASSES):
         else:
             ok &= (L >= SCRATCH_LEN * scale) & (L * L / np.maximum(area, 1) >= SCRATCH_ASPECT)
         if name in ("flat", "hair") and ok.any():  # a straight piece whose ridge runs on past its ends is part of a picture line
-            sm_ = s.mean(-1); pkm = np.asarray(ndimage.maximum(sm_, lab, ids))
+            sm_ = s.mean(-1); pkm = _label_max(sm_, (yy, xx), order, starts, n)
             for i in idx[ok & straight[1:]]:
                 if sxy[i] == 0 and sxx[i] == syy[i]:
                     continue
@@ -126,8 +133,9 @@ def detect(D, film_mask=None, scale=1.0, passes=PASSES):
                       method="morphological top-hat + hysteresis, normalised-convolution fill + matched grain (classical, assumption thresholds)")
 
 
-def detect_fast(D, film_mask=None, passes=PASSES):
-    """detect() on a half-size picture (4x faster), mask brought back to full size. Specks under ~2 px at full size are left."""
+def detect_fast(D, film_mask=None, passes=PASSES, sigma_report=True):
+    """detect() on a half-size picture (4x faster), mask brought back to full size. Specks under ~2 px at full size are left.
+    sigma_report: measure the full-size grain sigma for the report (a full-frame median; skip it when the report is not kept)."""
     H, W = D.shape[:2]
     if max(H, W) < 2000:
         return detect(D, film_mask, passes=passes)
@@ -135,7 +143,7 @@ def detect_fast(D, film_mask=None, passes=PASSES):
     fm = None if film_mask is None else cv2.resize(film_mask, (W // 2, H // 2), interpolation=cv2.INTER_NEAREST)
     m, rep = detect(small, fm, scale=0.5, passes=passes)
     m = cv2.dilate(cv2.resize(m, (W, H), interpolation=cv2.INTER_NEAREST), np.ones((3, 3), np.uint8))
-    rep["pixels_pct"] = round(float(m.mean() * 100), 4); rep["grain_sigma"] = [round(float(x), 4) for x in _grain_sigma(D)]; rep["detected_at"] = "half size"
+    rep["pixels_pct"] = round(float(m.mean() * 100), 4); rep["grain_sigma"] = [round(float(x), 4) for x in _grain_sigma(D)] if sigma_report else rep["grain_sigma"]; rep["detected_at"] = "half size"
     return m, rep
 
 

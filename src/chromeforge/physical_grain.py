@@ -90,40 +90,42 @@ def apply(stock, logH, um_per_px, v_k=None, cloud_um=None, strength=1.0,
     shared_clump = _cloud_field(logH.shape[:2], clump_px, rng) if (w_c > 0 and clump_corr > 0) else None
     out = np.empty_like(logH)
 
+    H, W = logH.shape[:2]; a_strip = np.empty((H, W), np.float32)
     for k in range(3):
         a = np.maximum(cv.amount(logH[..., k], k), np.float32(1e-4))
         ak_ref = np.float32(max(a_ref[k], 1e-4))
         ak_max = np.float32(max(a_max[k], 1e-4))
-
-        # Crowded-emulsion reversal curve (Trabka 1971): rises as sqrt(a) in highlights, plateaus in shadows
-        num = a * np.maximum(np.float32(1.0) - np.float32(crowding_eta) * a / ak_max, np.float32(0.15))
         den = ak_ref * max(1.0 - crowding_eta * float(ak_ref / ak_max), 0.15)
-        s = np.float32(sig_ref[k]) * np.sqrt(num / np.float32(den))
+        n_ind = _cloud_field(a.shape, sig_px, rng)  # random fields in the same order as before (same grain for the same seed)
+        m_ind = _cloud_field(a.shape, clump_px, rng) if w_c > 0 else None
 
-        n_ind = _cloud_field(a.shape, sig_px, rng)
-        if shared is not None:
-            n = np.float32(np.sqrt(layer_corr)) * shared + np.float32(np.sqrt(1.0 - layer_corr)) * n_ind
-        else:
-            n = n_ind
-        if w_c > 0:
-            m = _cloud_field(a.shape, clump_px, rng)
-            if shared_clump is not None:
-                m = np.float32(np.sqrt(clump_corr)) * shared_clump + np.float32(np.sqrt(1.0 - clump_corr)) * m
-            n = np.float32(np.sqrt(1.0 - w_c)) * n + np.float32(np.sqrt(w_c)) * m
+        def strip(sl, a=a, n_ind=n_ind, m_ind=m_ind, ak_max=ak_max, den=den):  # per-pixel steps on row strips, on threads (2026-12-21)
+            a = a[sl]
+            # Crowded-emulsion reversal curve (Trabka 1971): rises as sqrt(a) in highlights, plateaus in shadows
+            num = a * np.maximum(np.float32(1.0) - np.float32(crowding_eta) * a / ak_max, np.float32(0.15))
+            s = np.float32(sig_ref[k]) * np.sqrt(num / np.float32(den))
+            n = n_ind[sl]
+            if shared is not None:
+                n = np.float32(np.sqrt(layer_corr)) * shared[sl] + np.float32(np.sqrt(1.0 - layer_corr)) * n
+            if w_c > 0:
+                m = m_ind[sl]
+                if shared_clump is not None:
+                    m = np.float32(np.sqrt(clump_corr)) * shared_clump[sl] + np.float32(np.sqrt(1.0 - clump_corr)) * m
+                n = np.float32(np.sqrt(1.0 - w_c)) * n + np.float32(np.sqrt(w_c)) * m
+            if skew:
+                # Smooth compound-Poisson lognormal skew with exact Cornish-Fisher fallback as w -> 0 (NEVER zeros out!)
+                w = np.minimum(s / a / np.float32(3.0), np.float32(0.55))
+                # For w >= 0.02 use exact standardized lognormal; for w < 0.02 use smooth 2nd-order Taylor expansion
+                # (exp(w n) - exp(w^2/2)) / sqrt((exp(w^2)-1)exp(w^2)) = n + 0.5*w*(n^2 - 1) + O(w^2)
+                large = w >= np.float32(0.02)
+                w_safe = np.where(large, w, np.float32(0.02))
+                w2_s = w_safe * w_safe
+                n_logn = (np.exp(w_safe * n) - np.exp(np.float32(0.5) * w2_s)) / np.sqrt((np.exp(w2_s) - np.float32(1.0)) * np.exp(w2_s))
+                n_small = n + np.float32(0.5) * w * (n * n - np.float32(1.0))
+                n = np.where(large, n_logn, n_small)
+            a_strip[sl] = np.maximum(a + s * n, np.float32(0.0))
 
-        if skew:
-            # Smooth compound-Poisson lognormal skew with exact Cornish-Fisher fallback as w -> 0 (NEVER zeros out!)
-            w = np.minimum(s / a / np.float32(3.0), np.float32(0.55))
-            w2 = w * w
-            # For w >= 0.02 use exact standardized lognormal; for w < 0.02 use smooth 2nd-order Taylor expansion
-            # (exp(w n) - exp(w^2/2)) / sqrt((exp(w^2)-1)exp(w^2)) = n + 0.5*w*(n^2 - 1) + O(w^2)
-            large = w >= np.float32(0.02)
-            w_safe = np.where(large, w, np.float32(0.02))
-            w2_s = w_safe * w_safe
-            n_logn = (np.exp(w_safe * n) - np.exp(np.float32(0.5) * w2_s)) / np.sqrt((np.exp(w2_s) - np.float32(1.0)) * np.exp(w2_s))
-            n_small = n + np.float32(0.5) * w * (n * n - np.float32(1.0))
-            n = np.where(large, n_logn, n_small)
-
-        out[..., k] = cv.logH(np.maximum(a + s * n, np.float32(0.0)), k)
+        fastops.by_rows(strip, H, W)
+        out[..., k] = cv.logH(a_strip, k)
 
     return out

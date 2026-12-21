@@ -10,7 +10,6 @@ Provenance: lamp 3200 K `datasheet` (projector lamps, e.g. ELH/EHJ); KG3 transmi
 veil constants `assumption`.
 """
 import colour
-import cv2
 import numpy as np
 
 import film

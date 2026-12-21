@@ -2,13 +2,17 @@
 
 ![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555)
 
-**Version 1.1, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Three modules work today: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, and **CineForge** grades a photo like a film still. Each simulates or measures rather than applying a preset. Camera raw works too.
+**Version 2.0, the final release, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Four modules: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, **CineForge** grades a photo like a film still, and **ReversalForge** turns camera scans of film negatives into colour pictures. Each simulates or measures rather than applying a preset. Camera raw works too.
 
 ![The same phone raw file: the phone's own preview on the left, ColorForge's Kodachrome Legacy card on the right](assets/gallery/mountain_before_after.jpg)
 
 *One Redmi Turbo 4 Pro raw file. Left: the phone's own preview. Right: the Kodachrome Legacy card with exposure +0.7 EV and saturation -15.*
 
 > **Research use only.** ColorForge is a personal research project, published for study and research. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE); commercial use is not licensed. It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
+
+## Project status: finished, open to new hands
+
+Version 2.0 is the final release from the author. The project is complete and no further development is planned here. Anyone is welcome to continue it: fork it and build creative improvements, under the same licence (non-commercial). [docs/APP_SPEC.md](docs/APP_SPEC.md) maps how the app works, function by function, with measured speeds and a list of open work to start from. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Modules
 
@@ -80,7 +84,7 @@ Each card has its own curves, dyes, sensitivity, sharpness, grain and starting s
 
 Film data comes from manufacturers' published technical data sheets, read from the drawing paths where possible. Dye data was checked against published spectral measurements of developed film. The looks were recalibrated and fused from statistics of many publicly shared pictures and scans; they were measured only, and no third-party images are in this repository. Numbers in stock files carry a provenance label: `datasheet` or `assumption`.
 
-**Known issues, to be improved in the next update.** Ektachrome 100D uses curves read from Kodak's data sheet; its grey balance is refitted to them. E-6 sharpness runs higher than the data sheets' MTF at 10-35 cycles/mm (the developer model's interimage term); a fix is planned. Default exposure runs dark on backlit scenes (Real Film Texture's slide meter does not pull down for highlights). The Velvia green cast of 1.0 is fixed: the couplings of Velvia 50 and 100F are now fitted with uncertainty to a measured target.
+**Known issues, open for whoever continues the work.** Ektachrome 100D uses curves read from Kodak's data sheet; its grey balance is refitted to them. E-6 sharpness runs higher than the data sheets' MTF at 10-35 cycles/mm (the developer model's interimage term). Default exposure runs dark on backlit scenes (Real Film Texture's slide meter does not pull down for highlights). The Velvia green cast of 1.0 is fixed: the couplings of Velvia 50 and 100F are now fitted with uncertainty to a measured target.
 
 **Be sceptical of the realism claim.** Interimage is not published by any maker and is an assumption, thickness and coupler structure in E-6 are only captured indirectly, the looks rest on small hand-picked sets, and no card has been checked against a real slide viewed next to the screen. Treat every card as an interpretation.
 
@@ -101,7 +105,7 @@ The app runs only on your PC, at http://127.0.0.1:8765. Nothing is uploaded. Raw
 
 <details><summary>For developers</summary>
 
-`env\setup.bat` makes the Python 3.12 environment in `env\cf`. It uses the installed `py -3.12` if there is one; otherwise it downloads [uv](https://github.com/astral-sh/uv) 0.13.7 into `env\uv`, which installs Python 3.12 there. `env\run_colorforge.bat` starts the app; add `--no-browser` to start only the server. Tests: `env\cf\python.exe -m pytest tests -q` (some tests skip because research files and sample photos aren't published).
+`env\setup.bat` makes the Python 3.12 environment in `env\cf`. It uses the installed `py -3.12` if there is one; otherwise it downloads [uv](https://github.com/astral-sh/uv) 0.13.7 into `env\uv`, which installs Python 3.12 there. `env\run_colorforge.bat` starts the app; add `--no-browser` to start only the server. Tests: `env\cf\python.exe -m pytest tests -q` (some tests skip because research files and sample photos aren't published). How the app works, function by function: [docs/APP_SPEC.md](docs/APP_SPEC.md).
 
 </details>
 

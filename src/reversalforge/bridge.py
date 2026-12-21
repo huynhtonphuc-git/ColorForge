@@ -13,9 +13,9 @@ for p in (str(NEGA), str(ROOT / "src" / "colorforge")):
     if p not in sys.path:
         sys.path.append(p)
 import dispe_engine.spectral_data as SD
-if not isinstance(getattr(SD, "_DB_INSTANCE", None), SD.SpectralDatabase) or Path(SD._DB_INSTANCE.data_dir) != NEGA / "data_rebuilt":
+if not isinstance(getattr(SD, "_DB_INSTANCE", None), SD.SpectralDatabase) or Path(SD._DB_INSTANCE.data_dir).resolve() != (NEGA / "data_rebuilt").resolve():
     SD._DB_INSTANCE = SD.SpectralDatabase(NEGA / "data_rebuilt")
-import grade as GR  # noqa: E402
+import grade as GR  # noqa: E402,F401  (rstudio imports GR from here)
 
 db = SD.get_db
 

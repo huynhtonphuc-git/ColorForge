@@ -128,16 +128,35 @@ def _region_grid(shape, region):
     return y, x
 
 
+FIELD_BUILD_PX = 1024    # smooth fields of a full-size frame or a crop are built at this long side, then sampled
+FIELD_DIRECT_PX = 1600   # a whole frame up to this size (the preview) is built at its own size
+
+
+def _resize_blur_matrix(n_out, n_in, sigma):
+    """(n_out, n_in) float64: one axis of cv2.resize (INTER_LINEAR, n_in -> n_out) followed by cv2.GaussianBlur (float
+    kernel of size round(8 sigma + 1) | 1, reflect-101 border), as OpenCV does them, applied to the unit vectors."""
+    U = cv2.resize(np.eye(n_in, dtype=np.float32), (n_in, n_out), interpolation=cv2.INTER_LINEAR)   # (n_out, n_in)
+    g = cv2.getGaussianKernel(int(np.rint(sigma * 8 + 1)) | 1, sigma, cv2.CV_32F)
+    return cv2.sepFilter2D(U, cv2.CV_32F, np.ones((1, 1), np.float32), g, borderType=cv2.BORDER_REFLECT_101).astype(np.float64)
+
+
 def _smooth_field(tiles_img, shape, region=None):
     """A tile grid (ty, tx, 3) as a smooth full-frame field (linear up, Gaussian of half a tile), sampled on the array's
-    pixels. Whole frame: built at its size. Region: built on the whole frame at <= 1024 px, then sampled at the
-    region's own pixels, so a crop sees the same field the export does."""
+    pixels. Whole frame up to FIELD_DIRECT_PX: built at its size. Larger frames and regions: built on the whole frame
+    at <= FIELD_BUILD_PX, then sampled at the array's own pixels, so a crop sees exactly the field the export does (and
+    the export needs no full-size blur of a few hundred px)."""
     h, w = shape[:2]
-    if region is None:
-        f = cv2.resize(tiles_img.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
-        return cv2.GaussianBlur(f, (0, 0), 0.5 * max(h, w) / max(tiles_img.shape[:2]))
-    y0, _, x0, _, Hf, Wf = region
-    k = min(1.0, 1024.0 / max(Hf, Wf))
+    if region is None and max(h, w) <= FIELD_DIRECT_PX:
+        # = cv2.GaussianBlur(cv2.resize(tiles, (w, h), INTER_LINEAR), (0, 0), sigma): both steps are linear and
+        # separable, so the field is Ay T Ax^T with two small matrices (ms instead of ~0.5 s per field at 1400 px)
+        T = np.asarray(tiles_img, np.float32)
+        sig = 0.5 * max(h, w) / max(T.shape[:2])
+        Ay, AxT = _resize_blur_matrix(h, T.shape[0], sig), _resize_blur_matrix(w, T.shape[1], sig).T
+        T3 = T.reshape(T.shape[0], T.shape[1], -1).astype(np.float64)
+        f = np.stack([Ay @ T3[..., c] @ AxT for c in range(T3.shape[-1])], -1).astype(np.float32)
+        return f.reshape((h, w) + T.shape[2:])
+    y0, _, x0, _, Hf, Wf = region if region is not None else (0, h, 0, w, h, w)
+    k = min(1.0, FIELD_BUILD_PX / max(Hf, Wf))
     hs, ws = max(1, int(round(Hf * k))), max(1, int(round(Wf * k)))
     f = _smooth_field(tiles_img, (hs, ws))
     mx = ((x0 + np.arange(w, dtype=np.float32) + 0.5) * (ws / Wf) - 0.5).astype(np.float32)
@@ -150,10 +169,16 @@ def veil_field(info, shape, region=None):
     """The fitted veil at any resolution (same surface); region: see _region_grid (a crop of the frame)."""
     y, x = _region_grid(shape, region)
     o = info["order"]
-    X, Y = x[None, :], y[:, None]
-    cols = [np.polynomial.legendre.legval(X, [0] * i + [1]) * np.polynomial.legendre.legval(Y, [0] * j + [1])
-            for i in range(o + 1) for j in range(o + 1 - i)]
-    V = np.stack([np.maximum(sum(cc * b for cc, b in zip(c, cols)), 0.0) for c in info["coef"]], -1).astype(np.float32)
+    Px = np.stack([np.polynomial.legendre.legval(x, [0] * i + [1]) for i in range(o + 1)], -1)   # (w, o+1)
+    Py = np.stack([np.polynomial.legendre.legval(y, [0] * j + [1]) for j in range(o + 1)], -1)   # (h, o+1)
+    ij = [(i, j) for i in range(o + 1) for j in range(o + 1 - i)]   # the fit's terms P_i(x) P_j(y), in its order
+
+    def surface(c):  # sum_k c_k P_i(x) P_j(y) = Py C Px^T: separable, no full-size array per term
+        C = np.zeros((o + 1, o + 1))
+        for (i, j), cc in zip(ij, c):
+            C[j, i] = cc
+        return np.maximum(Py @ C @ Px.T, 0.0)
+    V = np.stack([surface(c) for c in info["coef"]], -1).astype(np.float32)
     return np.minimum(V, np.maximum(_smooth_field(info["cap"], shape, region), 0))
 
 
@@ -388,7 +413,6 @@ def chroma_denoise(S, px_per_um, r_um=CHROMA_R_UM, k=CHROMA_K, levels=None, nois
         r2 = 2 * r
         out2 = [_self_guided(p.astype(np.float32), r2, np.float32(max((1.5 * k * n) ** 2, 1e-8))) for p, n in zip((cu, cv), nz)]
         out = [w[..., 0] * a + (1 - w[..., 0]) * b for a, b in zip(out, out2)]
-    g = lg[..., 1]
     # rebuild with the same luminance: solve log G so that Y is kept
     R = 10 ** out[0]
     B = 10 ** out[1]

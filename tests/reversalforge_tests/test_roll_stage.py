@@ -219,3 +219,14 @@ def test_roll_dmin_calibration_removes_base_fog_offset():
     D_test = np.full((80, 100, 3), [0.01, 0.02, 0.06], dtype=np.float32)
     _, fl = T.anchor_black_floor(D_test, base_measured=False, roll_dmin_applied=True)
     assert np.allclose(fl, 0.0, atol=1e-6)
+
+
+def test_negaforge_keeps_reversalforge_films():
+    """App order ReversalForge -> NegaForge -> ReversalForge (2026-12-21): loading NegaForge's studio must keep the shared spectral
+    database, or ReversalForge's own films (bridge.LOCAL_PROFILES) are lost and a frame read as one of them fails."""
+    import importlib
+    import dispe_engine.spectral_data as SD
+    db0 = SD.get_db(); importlib.import_module("nstudio")
+    assert SD.get_db() is db0
+    for p in bridge.LOCAL_PROFILES.glob("*.json"):
+        assert SD.get_db().load_profile(p.stem) is not None

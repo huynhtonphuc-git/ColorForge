@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ColorForge v1.0 · ReversalForge</title>
+<title>ColorForge __VERSION__ · ReversalForge</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -51,6 +51,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .btn:hover{border-color:var(--rev);color:var(--rev2)}
 .btn[disabled]{color:var(--faint);cursor:not-allowed;border-color:var(--line)}
 .btn.main{border-color:var(--rev);color:var(--rev2);box-shadow:0 0 0 1px var(--revd) inset}
+.btn.main[disabled]{border-color:var(--line);color:var(--faint);box-shadow:none}.seg button[disabled]{cursor:not-allowed}.sec h3 .rst[disabled]{opacity:.4;cursor:default}.sec h3 .rst[disabled]:hover{color:var(--faint)}
 .btns{display:flex;gap:6px;margin-bottom:10px}.btns .btn{flex:1 1 0;padding:7px 4px}
 .note{color:var(--faint);font-size:11px;margin:8px 0 0;line-height:1.4}
 .note.warn{color:var(--amber2)}
@@ -121,7 +122,7 @@ input[type=range]{width:100%;accent-color:var(--rev);margin:0 0 12px}
 <body>
 <div class="app" id="app">
   <header class="top">
-    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v1.0</small></div></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">__VERSION__</small></div></div>
     <nav class="modules" aria-label="Modules"></nav>
     <script src="/modulebar.js"></script>
     <script src="/wheels.js"></script>
@@ -259,9 +260,10 @@ addEventListener('resize',()=>{if(zoom==='1')loadHi();if(!$('crop').hidden)layou
 // ---- frame: auto frame, turns, mirror, and the crop and straighten editor
 function geoText(){const g=phys;if(!g)return'';const parts=[];if(g.turns)parts.push(`turned ${g.turns*90}°`);if(g.mirror)parts.push('mirrored');if(Math.abs(g.angle||0)>.001)parts.push(`straightened ${(+g.angle).toFixed(1)}°`);
   if(g.crop){const c=g.crop;parts.push(`cropped to ${Math.round((c[2]-c[0])*100)} × ${Math.round((c[3]-c[1])*100)} %`)}return parts.join(' · ')}
-function paintFrame(){if(!phys)return;[...$('frameSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===phys.frame));$('frameV').textContent=phys.frame==='auto'?'picture found':'whole scan';
-  const t=geoText();$('geoNote').textContent=(t?t[0].toUpperCase()+t.slice(1)+'. ':'')+'Colour, contrast and the meter are measured on the picture you keep, so a tight crop gives the cleanest read.';
-  const ok=!!photo()&&!S.busy;['rotL','rotR','mir','cropBtn'].forEach(i=>$(i).disabled=!ok);[...$('frameSeg').children].forEach(b=>b.disabled=!ok)}
+function paintFrame(){const ok=!!photo()&&!!phys&&!S.busy;['rotL','rotR','mir','cropBtn','geoReset'].forEach(i=>$(i).disabled=!ok);[...$('frameSeg').children].forEach(b=>b.disabled=!ok);
+  const g=phys||(rev()&&rev().physics);if(!g)return;  // no scan yet: show the defaults the next scan opens with
+  [...$('frameSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===g.frame));$('frameV').textContent=g.frame==='auto'?'picture found':'whole scan';
+  const t=geoText();$('geoNote').textContent=(t?t[0].toUpperCase()+t.slice(1)+'. ':'')+'Colour, contrast and the meter are measured on the picture you keep, so a tight crop gives the cleanest read.'}
 function commit(p){if(!photo()||S.busy)return;phys=p;what='physics';post('/api/physics',phys);S.busy=true;showBusy();paintFrame()}
 // crop fractions follow the picture when it turns or flips (a quarter turn left maps (x, y) to (y, 1 - x))
 const turnBox=(c,dir)=>!c?null:dir>0?[c[1],1-c[2],c[3],1-c[0]]:[1-c[3],c[0],1-c[1],c[2]];
@@ -321,17 +323,17 @@ $('cropBtn').onclick=openCrop;$('cCancel').onclick=closeCrop;$('cApply').onclick
 function buildStatic(){const r=rev();$('kind').innerHTML='';['auto',...r.kinds].forEach(k=>{const o=el('option','',KIND_NAMES[k]||k);o.value=k;$('kind').append(o)});
   $('formats').innerHTML='';r.formats.forEach(f=>{const b=el('button',f.id===fmt?'on':'',`<i></i><span><b>${f.name}</b><small>${f.detail}</small></span>`);b.setAttribute('role','radio');b.onclick=()=>{fmt=f.id;[...$('formats').children].forEach(x=>x.classList.toggle('on',x===b))};$('formats').append(b)});
   $('ang').min=-r.angle_max;$('ang').max=r.angle_max}
-function paintFilm(){const r=rev(),p=photo();if(!r||!phys)return;$('kind').value=phys.kind;const f=$('film');f.innerHTML='';
-  if(p&&phys.film==='auto')autoFilm=p.film_name;  // what auto chose for this roll (the cinema-in-C-41 test can override the likeliest film)
+function paintFilm(){const r=rev(),p=photo(),g=phys||(r&&r.physics);if(!r||!g)return;$('kind').value=g.kind;const f=$('film');f.innerHTML='';
+  if(p&&g.film==='auto')autoFilm=p.film_name;  // what auto chose for this roll (the cinema-in-C-41 test can override the likeliest film)
   const ao=el('option','',p&&p.film_auto?`Auto · ${autoFilm||(r.films.find(x=>x.id===p.film_auto)||{name:p.film_auto}).name}`:'Auto (from the roll)');ao.value='auto';f.append(ao);
-  r.films.forEach(x=>{const o=el('option','',x.name);o.value=x.id;f.append(o)});f.value=phys.film;
+  r.films.forEach(x=>{const o=el('option','',x.name);o.value=x.id;f.append(o)});f.value=g.film;
   let n='Auto reads the roll: the film base colour and the grey line of every frame.';
-  if(p){const t=p.film_top||[];n=`Using ${p.film_name}${phys.film==='auto'?' (auto)':' (your choice)'}.`;
+  if(p){const t=p.film_top||[];n=`Using ${p.film_name}${g.film==='auto'?' (auto)':' (your choice)'}.`;
     if(p.cinema_xpro)n+=' The roll reads as cinema film developed in C-41: its own dye matrix is used.';
     else if(t.length>1&&t[0].p-t[1].p<.1)n+=` Close call between ${t[0].name} (${Math.round(t[0].p*100)} %) and ${t[1].name} (${Math.round(t[1].p*100)} %): pick the one you shot if you know it.`;
     else if(t.length)n+=` ${t[0].name} fits the roll at ${Math.round(t[0].p*100)} %.`}
-  $('filmNote').textContent=n;$('filmNote').classList.toggle('warn',!!(p&&(p.film_top||[]).length>1&&p.film_top[0].p-p.film_top[1].p<.1&&phys.film==='auto'));
-  $('kind').disabled=$('film').disabled=!p||S.busy}
+  $('filmNote').textContent=n;$('filmNote').classList.toggle('warn',!!(p&&(p.film_top||[]).length>1&&p.film_top[0].p-p.film_top[1].p<.1&&g.film==='auto'));
+  $('kind').disabled=$('film').disabled=!p||!phys||S.busy}
 $('kind').onchange=()=>commit({...phys,kind:$('kind').value});
 $('film').onchange=()=>commit({...phys,film:$('film').value});
 
@@ -339,7 +341,8 @@ $('film').onchange=()=>commit({...phys,film:$('film').value});
 $('export').onclick=()=>{if(!photo()||S.busy)return;what='export';post('/api/export',{adjust:{...adj,view:'positive'},format:fmt});S.busy=true;showBusy()};
 
 // ---- files: the scan's own roll first
-async function buildStrip(){const files=await (await fetch('/api/files'+(curPath?'?near='+encodeURIComponent(curPath):''))).json();const reel=$('reel');reel.innerHTML='';let g=null;
+async function buildStrip(){const files=await (await fetch('/api/files?scans=1'+(curPath?'&near='+encodeURIComponent(curPath):''))).json();const reel=$('reel');reel.innerHTML='';let g=null;
+  if(!files.length){const h=el('p','note','Open a film scan (Open scan…, or drop it on the stage): the rest of its roll shows here.');h.style.cssText='margin:auto;padding:0 18px';reel.append(h)}
   files.forEach(f=>{if(f.group!==g){g=f.group;reel.append(el('div','gap',g))}
     const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB';d.dataset.path=f.path;d.onclick=()=>openPath(f.path);reel.append(d)});mark(curPath)}
 function mark(p){document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path===p))}

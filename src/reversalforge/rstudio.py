@@ -25,7 +25,6 @@ import adaptive_trichrome as ATC
 import trichrome as TC
 import output
 
-ROOT = Path(__file__).resolve().parents[3]
 PREVIEW_SIDE = 1400
 NOISE_WIN = 1536   # side of the central full-size window the colour-filter noise is measured on (px; assumption)
 DENOISE = dict(max=0.0, high=0.25, medium=0.5, low=0.85, off=1.0, auto=0.25)
@@ -75,6 +74,7 @@ class Session:
         self.film = None
         self.tri = None
         self.inversion = {}
+        self.scene_small = None   # (frame model, preview scene, colour-filter info), made by Studio._measure
 
 
 def _serial(fn):
@@ -156,7 +156,7 @@ class Studio:
                 self.status(engine="input", message="Finding dust and scratches")
                 s.mask, s.dust_rep = dust.detect_fast(Dn, passes=("dust", "hair", "scratch"))
                 if Dn is not s.Dcam:
-                    m2, r2 = dust.detect_fast(s.Dcam, passes=("flat",))
+                    m2, r2 = dust.detect_fast(s.Dcam, passes=("flat",), sigma_report=False)
                     s.mask |= m2
                     s.dust_rep["flat_specks"] = r2["flat_specks"]
                     s.dust_rep["pixels_pct"] = round(float(s.mask.mean() * 100), 4)
@@ -347,18 +347,9 @@ class Studio:
         kind = tr["kind"]
         pts = np.array([adj.get(k, 0.0) for k in ("red", "green", "blue")], np.float32)
         gain = np.float32(2.0 ** -float(adj.get("print_ev", 0.0))) * (10.0 ** (-0.025 * pts)).astype(np.float32)
+        self._measure(s)
         if kind in ("colour_negative", "clear_negative"):
             return self._adaptive(s, D, adj, gain, region)
-        if "tri" not in s.timing:
-            q = TC.assess_frame_quality(s.small_D)
-            eff_sep = 0.0 if not q["recoverable"] else (0.30 if q["has_leak"] else TC.SEP_STRENGTH)
-            E = self._separate(tr, s.small_D, eff_sep=eff_sep)
-            m = (
-                TC.meter(TC.expose(self._mono(E, kind), tr["gamma"]), adaptive=True)
-                if kind != "slide"
-                else dict(ev=1.0, black=0.0, contrast=TC.CONTRAST)
-            )
-            s.timing["tri"] = dict(m, quality=q, eff_sep=round(eff_sep, 3))
         tm = s.timing["tri"]
         E = self._separate(tr, D, eff_sep=tm.get("eff_sep", TC.SEP_STRENGTH))
         if kind == "slide":
@@ -369,6 +360,36 @@ class Studio:
         if kind == "slide":
             return np.clip(H, 0, 1).astype(np.float32)
         return TC.render(H, tm)
+
+    def _measure(self, s):
+        """The frame's measurements, made once on the preview. They do not depend on the print controls, so an export
+        or a crop needs only these, not a preview render first."""
+        if "tri" in s.timing:
+            return
+        tr = s.tri; kind = tr["kind"]
+        q = TC.assess_frame_quality(s.small_D)
+        if kind in ("colour_negative", "clear_negative"):  # Adaptive Tri-Chrome: the frame model
+            chroma = s.physics.get("chroma", "auto") == "auto"
+            eff = 0.0 if not q["recoverable"] else TC.SEP_STRENGTH
+            H0 = TC.expose(self._separate(tr, s.small_D, eff), tr["gamma"])
+            m = ATC.FrameModel(H0, tr["locus"]["axis"])
+            S = m.scene(H0)
+            del H0
+            lv = ATC.chroma_levels(S)
+            S, ci = ATC.chroma_denoise(S, frame.px_per_um(s.small_D.shape), levels=lv) if chroma else (np.maximum(S, 0), None)
+            rng = ATC.contrast_range(S)
+            s.frame_model = m
+            s.scene_small = (m, S, ci)   # the preview's scene after the colour filter: no print control changes it, so each preview reuses it
+            s.timing["tri"] = dict(m.info, quality=q, eff_sep=eff, contrast_range=[round(rng[0], 4), round(rng[1], 4), round(rng[2], 6)], rng=rng, levels=lv)
+            return
+        eff_sep = 0.0 if not q["recoverable"] else (0.30 if q["has_leak"] else TC.SEP_STRENGTH)
+        E = self._separate(tr, s.small_D, eff_sep=eff_sep)
+        m = (
+            TC.meter(TC.expose(self._mono(E, kind), tr["gamma"]), adaptive=True)
+            if kind != "slide"
+            else dict(ev=1.0, black=0.0, contrast=TC.CONTRAST)
+        )
+        s.timing["tri"] = dict(m, quality=q, eff_sep=round(eff_sep, 3))
 
     @staticmethod
     def _grade(H, adj, ev):
@@ -383,26 +404,20 @@ class Studio:
         region: D is a crop of the full-size frame, (y0, y1, x0, x1, H, W); the veil fields are placed by it."""
         tr = s.tri
         chroma = s.physics.get("chroma", "auto") == "auto"
-        if "tri" not in s.timing:
-            q = TC.assess_frame_quality(s.small_D)
-            eff = 0.0 if not q["recoverable"] else TC.SEP_STRENGTH
-            H0 = TC.expose(self._separate(tr, s.small_D, eff), tr["gamma"])
-            m = ATC.FrameModel(H0, tr["locus"]["axis"])
-            S = m.scene(H0)
-            del H0
-            lv = ATC.chroma_levels(S)
-            S = ATC.chroma_denoise(S, frame.px_per_um(s.small_D.shape), levels=lv)[0] if chroma else np.maximum(S, 0)
-            rng = ATC.contrast_range(S)
-            s.frame_model = m
-            s.timing["tri"] = dict(m.info, quality=q, eff_sep=eff, contrast_range=[round(rng[0], 4), round(rng[1], 4), round(rng[2], 6)], rng=rng, levels=lv)
         tm, m = s.timing["tri"], s.frame_model
         ppu = frame.px_per_um((s.small_D if D is s.small_D else s.D).shape)   # a crop keeps the full frame's um scale
-        S = m.scene(TC.expose(self._separate(tr, D, tm["eff_sep"]), tr["gamma"]), region)
-        if chroma:
-            S, ci = ATC.chroma_denoise(S, ppu, levels=tm["levels"], noise=None if D is s.small_D else self._full_noise(s))
-            tm["chroma"] = ci
+        c = getattr(s, "scene_small", None) if D is s.small_D and region is None else None
+        if c is not None and c[0] is m:   # the preview: its scene was made by _measure, the same steps on the same pixels
+            S = c[1]
+            if c[2] is not None:
+                tm["chroma"] = c[2]
         else:
-            S = np.maximum(S, 0)
+            S = m.scene(TC.expose(self._separate(tr, D, tm["eff_sep"]), tr["gamma"]), region)
+            if chroma:
+                S, ci = ATC.chroma_denoise(S, ppu, levels=tm["levels"], noise=None if D is s.small_D else self._full_noise(s))
+                tm["chroma"] = ci
+            else:
+                S = np.maximum(S, 0)
         S = self._grade(S * gain, adj, m.tm["ev"])
         p3 = TC.render(S, m.tm)
         p3, _ = ATC.print_contrast(p3, ppu, S=S, rng=tm["rng"])
@@ -468,7 +483,7 @@ class Studio:
         wider than the local filters (print contrast's clarity band, the colour filter), then trimmed."""
         s = self.current
         adj = dict(ADJUST_DEFAULTS, **adj)
-        self._trichrome(s, s.small_D, adj)
+        self._measure(s)
         H, W = s.D.shape[:2]
         pad = int(np.ceil(2.5 * max(ATC.DETAIL_UM[-1], 4 * ATC.CHROMA_R_UM) * frame.px_per_um((H, W))))
         Y0, Y1, X0, X1 = max(0, y0 - pad), min(H, y1 + pad), max(0, x0 - pad), min(W, x1 + pad)
@@ -483,7 +498,6 @@ class Studio:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         self.status(engine="output", message="Turning the three records positive at full resolution")
-        self._positive(s, s.small_D, adj)
         p3 = np.clip(self._positive(s, s.D, adj), 0, 1).astype(np.float32)
         stem = f"{s.path.stem}_{s.tri['kind']}"
         if fmt == "jxl":

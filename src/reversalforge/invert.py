@@ -18,6 +18,9 @@ DIR interimage coupling: Hunt, *The Reproduction of Colour* (6th ed.) / Giorgian
 & Madden, *Digital Color Management* (typical C-41/ECN-2 off-diagonal -0.05..-0.15).
 """
 from __future__ import annotations
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -273,7 +276,7 @@ class Inverter:
         out_all = np.empty_like(x_all)
         chunk = 131072
 
-        for s in range(0, N, chunk):
+        def run(s):  # one chunk; chunks are independent, so threads give the same result (numpy frees the GIL here)
             e = min(s + chunk, N)
             u = np.clip((x_all[s:e] - lo) * inv_s, 0.0, hi_idx)
             i0 = u.astype(np.int32)
@@ -289,6 +292,14 @@ class Inverter:
             c0 = c00 * oy + c01 * fy
             c1 = c10 * oy + c11 * fy
             out_all[s:e] = c0 * ox + c1 * fx
+
+        starts = range(0, N, chunk)
+        if len(starts) < 4:
+            for s in starts:
+                run(s)
+        else:
+            with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as ex:
+                list(ex.map(run, starts))
 
         return out_all.reshape(orig_shape)
 

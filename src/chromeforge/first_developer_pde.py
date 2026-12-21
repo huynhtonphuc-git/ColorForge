@@ -122,7 +122,15 @@ def apply(stock, logH, prm, pitch_um, phone=None):
         if phone is not None:
             T = T * acutance2.phone_wiener(f, pitch_um, k, phone).astype(np.float32)
         if K > 0 or hk > 0 or phone is not None:
-            lh[..., k] = np.log10(np.maximum(_fft_filter(np.exp(logH[..., k] * ln10), T.astype(np.float32), pad, shape), np.float32(1e-8)))
+            e = np.empty((H, W), np.float32)
+
+            def to_linear(sl, k=k):  # per-pixel steps on row strips, on threads (2026-12-21): the same numbers
+                e[sl] = np.exp(logH[sl, :, k] * ln10)
+            fastops.by_rows(to_linear, H, W); y = _fft_filter(e, T.astype(np.float32), pad, shape)
+
+            def to_log(sl, k=k, y=y):
+                lh[sl, :, k] = np.log10(np.maximum(y[sl], np.float32(1e-8)))
+            fastops.by_rows(to_log, H, W)
         else:
             lh[..., k] = logH[..., k]
 
@@ -132,9 +140,9 @@ def apply(stock, logH, prm, pitch_um, phone=None):
         lh = film_develop.apply(stock, lh, pitch_um, colour=float(prm["interimage_strength"]) / sim["colour"], edges=prm["strength"] * sim["edges"])
     cv = fastops.curves(stock); p_exp = float(prm["p"]); C = interimage.couplings(stock, prm) * float(prm["interimage_strength"])
     n_steps = int(prm.get("n_steps", 2)); dt = np.float32(1.0 / n_steps); l_inter = float(prm["l_inter_um"])
-    H_inter = (1.0 / (1.0 + np.float32((2.0 * np.pi * l_inter) ** 2) * f2)).astype(np.float32)
-    gtab = [np.clip(1.0 - tab / amax, 0.0, 1.0) ** p_exp for tab, amax in zip(cv.a, cv.amax)]
     if np.abs(C).max() > 0 and not sim:
+        H_inter = (1.0 / (1.0 + np.float32((2.0 * np.pi * l_inter) ** 2) * f2)).astype(np.float32)
+        gtab = [np.clip(1.0 - tab / amax, 0.0, 1.0) ** p_exp for tab, amax in zip(cv.a, cv.amax)]
         for _ in range(n_steps):
             gb = [_fft_filter(fastops.table(lh[..., k], cv.x0, cv.step, gtab[k]), H_inter, pad, shape) for k in range(3)]
             nxt = lh.copy()
@@ -145,15 +153,15 @@ def apply(stock, logH, prm, pitch_um, phone=None):
             lh = nxt
 
     # stage 2b: same-layer adjacency on developed silver; stage 3: dye bleed
-    B = (np.float32(prm["w"]) * np.exp(np.float32(-2.0 * np.pi ** 2 * prm["s_dev"] ** 2) * f2)
+    B = None if sim else (np.float32(prm["w"]) * np.exp(np.float32(-2.0 * np.pi ** 2 * prm["s_dev"] ** 2) * f2)
          + np.float32(1.0 - prm["w"]) * np.exp(np.float32(-2.0 * np.pi ** 2 * prm["s_br"] ** 2) * f2)).astype(np.float32)
     lh_ref = float(np.interp(prm["ref_density"], stock.D[::-1, 1], stock.loge[::-1])); sb = prm.get("sigma_bleed_um", (0.0, 0.0, 0.0))
     out = np.empty_like(lh); info = dict(C=C.round(4).tolist(), l_inter_um=l_inter, halation=list(prm["halation"]), r_tir_um=prm["r_tir_um"], sigma_bleed_um=list(sb), layers={})
     for k in range(3):
+        if sim and not float(sb[k]) > 0:  # (2026-12-21: before the silver share, which this case never used)
+            out[..., k] = lh[..., k]; info["layers"]["RGB"[k]] = dict(K_um=round(prm["K_um"][k], 2), development="simulated"); continue
         amax = cv.amax[k]; s = 1.0 - cv.amount(lh[..., k], k) / np.float32(amax)
         s_ref = 1.0 - float(np.interp(lh_ref, stock.loge, stock.amounts[:, k])) / amax; beta = 0.0 if sim else prm["A"] / max(s_ref, 1e-3) * prm["strength"]
-        if sim and not float(sb[k]) > 0:
-            out[..., k] = lh[..., k]; info["layers"]["RGB"[k]] = dict(K_um=round(prm["K_um"][k], 2), development="simulated"); continue
         s_eff = np.clip(s + np.float32(beta) * s * (s - _fft_filter(s, B, pad, shape)), 0.0, 1.0) if beta > 0 else s
         a_eff = np.float32(amax) * (1.0 - s_eff)
         if float(sb[k]) > 0:
