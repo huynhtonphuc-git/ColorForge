@@ -83,9 +83,6 @@ def film_acutance(film_id):
     if film_id not in FILM_ACUTANCE:
         a = FILM_PROFILE[FILM_BASE.get(film_id, film_id)]["acutance"]; FILM_ACUTANCE[film_id] = dict(acutance2.KODACHROME_64, A=a["A"], K_um=tuple(a["K_um"]), provenance="fitted to the sheet's MTF; other acutance values as Kodachrome 64 = assumption")
     return FILM_ACUTANCE[film_id]
-    fit = (json.loads(_MTF_FITS.read_text()) if _MTF_FITS.exists() else {}).get(FILM_STOCK[film_id]); base = acutance2.KODACHROME_64
-    FILM_ACUTANCE[film_id] = dict(base, A=fit["A"], K_um=tuple(k * fit["K_scale"] for k in base["K_um"]), provenance=fit["provenance"]) if fit else base
-    return FILM_ACUTANCE[film_id]
 ADJUST_DEFAULTS = dict(hl_hue=0.0, hl_amt=0.0, mid_hue=0.0, mid_amt=0.0, sh_hue=0.0, sh_amt=0.0, exposure=0.0, temp=0.0, tint=0.0, contrast=0.0, low=0.0, mid=0.0, high=0.0, saturation=0.0, vibrance=0.0, view="lightbox")
 VIEWS = {"lightbox": "lightbox", "scan": "projection", "projected": "screen"}  # GUI name -> film.VIEWING key
 CPU_VIEWS = ("projector", "scanner")  # ChromeForge v2: 35 mm projector (viewing_optics) and Real Film Texture's film scanner (scanner_optics)

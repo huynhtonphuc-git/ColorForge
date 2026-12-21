@@ -1,4 +1,4 @@
-# ReversalForge: scanned film to colour (Adaptive Tri-Chrome, 2026-12-21; not in the app yet)
+# ReversalForge: scanned film to colour (Adaptive Tri-Chrome, 2026-12-21; in the app, page `/reversalforge`)
 
 A camera scan of film (raw: a photo of the film on a light) -> a finished colour picture. Colour negative (C-41, ECN-2),
 unmasked or cross-processed negative, black-and-white negative and slide film. The three colour records of the film are read as
@@ -16,6 +16,8 @@ In the app (page `/reversalforge`): open a scan, then turn, mirror, straighten (
 A roll scanned with a few frames of the bare light (no film) and one frame of blank film (unexposed, processed) gives the best
 result: the uneven light and the film base are then measured per position. Without them the light and base are read from the
 sprocket holes and the rebate.
+
+Speed (2026-12-21, 16 MP camera scan, dev laptop): open about 27 s, first preview about 3 s, slider about 0.7 s, export about 24 s. The frame is measured once on the preview (`Studio._measure`) and its scene cached, so a slider move, a 1:1 view or an export does not measure again; the smooth fields are built as resize-and-blur matrices.
 
 ## Stages
 

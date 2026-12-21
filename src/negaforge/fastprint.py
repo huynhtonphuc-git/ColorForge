@@ -24,8 +24,14 @@ def _sample(axes):
 
 def _interp(img, axes, table):
     """Trilinear lookup of img (..., 3) in table (n, n, n, k) defined on per-channel axes."""
-    sh = img.shape[:-1]; c = [np.interp(img[..., k].ravel(), axes[k], np.arange(len(axes[k]), dtype=np.float64)) for k in range(3)]
-    return np.stack([map_coordinates(table[..., j], c, order=1, mode="nearest") for j in range(table.shape[-1])], -1).reshape(*sh, table.shape[-1])
+    sh = img.shape[:-1]; flat = img.reshape(-1, 3); n = flat.shape[0]; out = np.empty((n, table.shape[-1]), table.dtype)
+
+    def run(sl):  # per pixel: row blocks on threads (np.interp and map_coordinates release the GIL), same numbers as one call
+        c = [np.interp(flat[sl, k], axes[k], np.arange(len(axes[k]), dtype=np.float64)) for k in range(3)]
+        for j in range(table.shape[-1]):
+            out[sl, j] = map_coordinates(table[..., j], c, order=1, mode="nearest")
+    RN._pmap(run, [slice(i, min(i + RN.STRIP_PX, n)) for i in range(0, n, RN.STRIP_PX)])
+    return out.reshape(*sh, table.shape[-1])
 
 
 def lut_a(st, D_lo, D_hi, print_cfg):

@@ -148,3 +148,19 @@ def curves(stock):
     if not hasattr(stock, "_curves"):
         stock._curves = Curves(stock)
     return stock._curves
+
+
+STRIP_PX = 1 << 16  # pixels per strip in by_rows: small enough to stay in a core's cache (3x faster than 1 << 19 on the dev laptop)
+
+
+def by_rows(fn, h, w):
+    """fn(row slice) over horizontal strips of an h x w image on a few threads, for NumPy steps (they release the GIL): each strip
+    gets exactly the operations the whole image would, so the result is bit-identical. fn writes into its caller's output. Do not
+    call the parallel Numba kernels above from fn (see the top of this file)."""
+    rows = max(1, STRIP_PX // max(int(w), 1)); sls = [slice(y, min(y + rows, h)) for y in range(0, h, rows)]
+    if len(sls) == 1:
+        fn(sls[0]); return
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2) // 2))) as ex:
+        list(ex.map(fn, sls))

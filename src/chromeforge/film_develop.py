@@ -9,6 +9,8 @@ import cv2
 import numpy as np
 from numba import njit, prange
 
+import fastops
+
 DATA = Path(__file__).resolve().parents[2] / "data" / "stocks" / "develop"
 _cache = {}
 
@@ -49,9 +51,26 @@ def _tetra(lh, t, x0, step):
 def share(stock, lh):
     """Developed-silver share of each layer, from the sheet's dye curves: 1 = clear film, 0 = full dye."""
     out = np.empty_like(lh)
-    for k in range(3):
-        a = stock.amounts[:, k]; out[..., k] = 1 - (np.interp(lh[..., k], stock.loge, a) - a.min()) / (a.max() - a.min())
+
+    def strip(sl):  # row strips on threads (2026-12-21), the same numbers
+        for k in range(3):
+            a = stock.amounts[:, k]; out[sl, :, k] = 1 - (np.interp(lh[sl, :, k], stock.loge, a) - a.min()) / (a.max() - a.min())
+    fastops.by_rows(strip, *lh.shape[:2])
     return out
+
+
+@njit(parallel=True, cache=True)
+def _edges(out, n, s, w):
+    """out[..., r] += sum over k of n[..., k] (w[k, 0, r] + s[..., r] (w[k, 1, r] + s[..., r] w[k, 2, r])), in float32, in the order the
+    NumPy form ran it (bit-identical, one pass instead of 27 full-image passes; 2026-12-21)."""
+    H, W, _ = out.shape
+    for y in prange(H):
+        for x in range(W):
+            for r in range(3):
+                sr = s[y, x, r]; acc = out[y, x, r]
+                for k in range(3):
+                    acc = acc + n[y, x, k] * (w[k, 0, r] + sr * (w[k, 1, r] + sr * w[k, 2, r]))
+                out[y, x, r] = acc
 
 
 def blur(s, sigma):
@@ -73,8 +92,6 @@ def apply(stock, lh, pitch_um, colour=1.0, edges=1.0, data=None):
     d = data or load(file(stock)); lh = np.ascontiguousarray(lh, np.float32); out = lh + np.float32(colour) * (_tetra(lh, d["table"], float(d["x0"]), float(d["step"])) - lh)
     if edges:
         s = share(stock, lh); W = d["weights"].astype(np.float32) * np.float32(edges)   # (distance, from layer, basis, to layer)
-        for j, n in enumerate(neighbours(s, d["sigmas_um"], pitch_um)):
-            for r in range(3):
-                for k in range(3):
-                    w = W[j, k, :, r]; out[..., r] += n[..., k] * (w[0] + s[..., r] * (w[1] + s[..., r] * w[2]))
+        for j, v in enumerate(d["sigmas_um"]):  # one distance at a time: the same sums, a third of the memory
+            _edges(out, np.ascontiguousarray(s - blur(s, v / pitch_um)), s, np.ascontiguousarray(W[j]))
     return out

@@ -25,6 +25,36 @@ def _strips(n):
         yield slice(y, min(y + STRIP, n))
 
 
+STRIP_PX = 1 << 19  # pixels per strip for the per-pixel steps at full size (engine lift and sensitometry, DIR lookups): same numbers as
+# whole-picture calls; whole-picture float64 temporaries peaked at 16 GB at 37 MP and spilled to disk
+
+
+def _row_strips(h, w):
+    rows = max(1, STRIP_PX // max(int(w), 1)); return [slice(y, min(y + rows, h)) for y in range(0, h, rows)]
+
+
+def _pmap(fn, items):
+    """fn over items: the first alone (it fills the engine's caches), the rest on threads; results in order."""
+    items = list(items); out = [fn(items[0])] if items else []
+    if len(items) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        import os
+        with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2) // 2))) as ex:
+            out += list(ex.map(fn, items[1:]))
+    return out
+
+
+def _by_strips(fn, h, w):
+    sls = _row_strips(h, w); return sls, _pmap(fn, sls)
+
+
+def _join(sls, parts):
+    out = np.empty((sls[-1].stop,) + parts[0].shape[1:], parts[0].dtype)
+    for sl, a in zip(sls, parts):
+        out[sl] = a
+    return out
+
+
 DIR_MODEL = "iie"  # "iie": exposure-domain DIR fitted to measured interimage effects (NegaForge); "engine": DISPE stage 4
 IIE_TARGET = (1.25, 1.32, 1.15)  # gamma ratio separation / white light, cyan (R), magenta (G), yellow (B) records
 # Literature: Agfa US 4,830,954, measured example films 1B (Y 15 %, M 35 %, C 30 %) and 2B (Y 15 %, M 30 %, C 20 %), IIE per T. H. James,
@@ -86,17 +116,20 @@ class _LUT:
 
 
 def _develop_dir_fast(h, f0, M, sig, iters=6):
-    """Image path of _develop_dir: float32, OpenCV Gaussian (same sigma, reflected edges), uniform-grid lookup."""
+    """Image path of _develop_dir: float32, OpenCV Gaussian (same sigma, reflected edges), uniform-grid lookup. The per-pixel steps
+    run on row strips in threads (same numbers: each strip reads its own rows of the blurred field)."""
     import cv2
     L = [_LUT(f) for f in f0]; h = np.asarray(h, np.float32); M = np.asarray(M, np.float32); D = np.empty_like(h)
-    k = int(2 * round(4 * sig) + 1) if sig > 0.3 else 0
-    for c in range(3):
-        D[..., c] = L[c](h[..., c])
+    k = int(2 * round(4 * sig) + 1) if sig > 0.3 else 0; sls = _row_strips(*h.shape[:2])
+
+    def look(sl, Db):
+        E = h[sl] if Db is None else h[sl] - Db[sl] @ M; d = D[sl]  # effective log exposure of each layer, all three at once
+        for c in range(3):
+            d[..., c] = L[c](E[..., c])
+    _pmap(lambda sl: look(sl, None), sls)
     for _ in range(iters):
         Db = cv2.GaussianBlur(D, (k, k), sig, borderType=cv2.BORDER_REFLECT) if k else D
-        E = h - Db @ M
-        for c in range(3):
-            D[..., c] = L[c](E[..., c])
+        _pmap(lambda sl: look(sl, Db), sls)
     return D.astype(np.float64)
 
 
@@ -106,6 +139,8 @@ def apply_dir_iie(h_log, D_0, D_sub, film, pixel_pitch_um, cfg):
     M = dir_matrix(film) * (float(cfg.eta_dir) / 0.85)  # NegaForge's "Dye separation": eta_dir 0.85 (engine default) = the measured interimage effect
     f0 = _pre_dir_curves(film, M); sig = cfg.dir_diffusion_radius_um / pixel_pitch_um
     D = _develop_dir_fast(h_log, f0, M, sig)
+    if D_sub is None:
+        return D, None
     ratio = D / np.maximum(D_0, 1e-8); return D, D_sub * ratio[:, :, None, :]
 
 
@@ -158,21 +193,52 @@ def iso_grain(D_cmy, D_sub, film, pixel_pitch_um, cfg):
     for _ in range(20):  # per-dye sigma so that diag(J S Rho S J^T) = target^2
         C = J @ (np.outer(s, s) * Rho) @ J.T; s = s * target / np.sqrt(np.diag(C))
     rng = np.random.default_rng(cfg.grain_seed); out = np.empty_like(D_cmy)
-    for k, n in enumerate(grain_field.two_scale(D_cmy.shape[:2], 3, NEG_CLOUD_UM, pixel_pitch_um, rng)):
-        Dk = D_cmy[..., k]
-        sig = (s[k] * gain) * np.interp(Dk * J[k, k], grid, shape[k])  # local net density of the layer ~ its dye density x d(StatusM)/d(dye)
-        out[..., k] = np.maximum(Dk + sig * n, 0.0)
+    for k, n in enumerate(grain_field.two_scale(D_cmy.shape[:2], 3, NEG_CLOUD_UM, pixel_pitch_um, rng)):  # noise drawn in order (same seed, same fields)
+        def run(sl, k=k, n=n):  # per pixel, row strips on threads
+            Dk = D_cmy[sl, :, k]
+            sig = (s[k] * gain) * np.interp(Dk * J[k, k], grid, shape[k])  # local net density of the layer ~ its dye density x d(StatusM)/d(dye)
+            out[sl, :, k] = np.maximum(Dk + sig * n[sl], 0.0)
+        _pmap(run, _row_strips(*D_cmy.shape[:2]))
     return out
 
 
 FAST_BLUR = False  # app: OpenCV's separable Gaussian for the engine's blurs (same sigma, reflected edges; float differences only). Off for the baseline check
 
 
+FFT_SIGMA_PX = 100.0  # from this sigma up, the same truncated kernel and reflected edges are applied by FFT (float64): OpenCV's direct
+# convolution costs O(sigma) per pixel, FFT about flat; crossover near sigma 110 (enlarger glare at 37 MP, sigma 573 px: 330 s; by FFT 7 s; equal to OpenCV within 2e-6 relative)
+
+
+def _fft_blur(a, sigma_px, r):
+    """Separable Gaussian of a 2D array a: kernel cv2.getGaussianKernel(2r+1, sigma), edges reflected as cv2.BORDER_REFLECT. Each pass
+    runs on column (row) blocks in threads; every 1D transform is the same, so blocks give the same numbers as one call."""
+    import cv2, scipy.fft as sf
+    g = cv2.getGaussianKernel(2 * r + 1, sigma_px, cv2.CV_64F).ravel(); out = np.asarray(a, np.float64)
+    for ax in (0, 1):
+        n = out.shape[ax]; L = sf.next_fast_len(n + 2 * r, real=True)  # circular: the kept samples 2r..2r+n-1 see no wrap when L >= n + 2r
+        G = sf.rfft(g, L); G = G[:, None] if ax == 0 else G[None, :]; res = np.empty(out.shape, np.float64)
+
+        def run(j, ax=ax, n=n, L=L, G=G, src=out, res=res):
+            p = np.pad(src[:, j] if ax == 0 else src[j, :], [(r, r) if i == ax else (0, 0) for i in range(2)], mode="symmetric")
+            y = sf.irfft(sf.rfft(p, L, axis=ax) * G, L, axis=ax)
+            if ax == 0:
+                res[:, j] = y[2 * r:2 * r + n]
+            else:
+                res[j, :] = y[:, 2 * r:2 * r + n]
+        m = out.shape[1 - ax]; _pmap(run, [slice(k, min(k + 256, m)) for k in range(0, m, 256)]); out = res
+    return out
+
+
 def _cv_blur(img, sigma_px):
     import cv2
     if sigma_px <= 0.05:
         return img
-    k = int(2 * np.ceil(4 * sigma_px) + 1); a = np.ascontiguousarray(img, np.float32)
+    k = int(2 * np.ceil(4 * sigma_px) + 1); r = k // 2
+    if sigma_px >= FFT_SIGMA_PX and r < min(img.shape[:2]):
+        if img.ndim == 2:
+            return _fft_blur(img, sigma_px, r).astype(img.dtype)
+        return np.stack([_fft_blur(img[..., c], sigma_px, r) for c in range(img.shape[2])], -1).astype(img.dtype)
+    a = np.ascontiguousarray(img, np.float32)
     if a.ndim == 3 and a.shape[2] > 4:
         return np.stack([cv2.GaussianBlur(a[..., c], (k, k), sigma_px, borderType=cv2.BORDER_REFLECT) for c in range(a.shape[2])], -1).astype(img.dtype)
     return cv2.GaussianBlur(a, (k, k), sigma_px, borderType=cv2.BORDER_REFLECT).astype(img.dtype)
@@ -191,15 +257,20 @@ def develop_negative(raw_rgb, cfg, spectra=True):
         rgb, dn = denoise_linear_raw_sensor(rgb, sensor_tier=tier, chroma_strength=cfg.chroma_denoise_strength, luma_strength=cfg.luma_denoise_strength); dn["enabled"] = True
     if cfg.enable_sensor_conditioning:
         rgb, cd = condition_sensor_bitdepth_and_dr(rgb, sensor_tier=tier); cd["enabled"] = True
-    H_0, lift = lift_raw_to_film_exposure(raw_rgb=rgb, camera_name=cfg.camera_name, custom_pca_coeffs=cfg.custom_pca_coeffs, scene_cct=cfg.scene_cct, scene_tint=cfg.scene_tint, wratten_filter=cfg.wratten_filter,
-                                          film_stock=cfg.film_stock, beta_adaptation=cfg.beta_adaptation, exposure_ev=cfg.exposure_ev, wb_mode=cfg.wb_mode, bridge_mode=cfg.bridge_mode)
+    lift_kw = dict(camera_name=cfg.camera_name, custom_pca_coeffs=cfg.custom_pca_coeffs, scene_cct=cfg.scene_cct, scene_tint=cfg.scene_tint, wratten_filter=cfg.wratten_filter,
+                   film_stock=cfg.film_stock, beta_adaptation=cfg.beta_adaptation, exposure_ev=cfg.exposure_ev, wb_mode=cfg.wb_mode, bridge_mode=cfg.bridge_mode)
+    sls, res = _by_strips(lambda sl: lift_raw_to_film_exposure(raw_rgb=rgb[sl], **lift_kw), H_img, W_img)
+    H_0 = _join(sls, [r[0] for r in res]); lift = res[0][1]; del res
     film = get_db().load_profile(cfg.film_stock)
-    H_s = P.apply_stage2_scatter_and_halation(H_0, pixel_pitch_um, cfg)
-    D_0, D_sub, h_log = P.apply_stage3_sublayer_sensitometry(H_s, film, latitude_mode=cfg.latitude_mode)
+    H_s = P.apply_stage2_scatter_and_halation(H_0, pixel_pitch_um, cfg); del H_0
+    # sub-layer densities feed only the engine's stage 5 grain (NegaForge's grain reads the layer totals): kept only when it runs
+    need_sub = cfg.enable_grain and not (ISO_GRAIN and film_granularity(cfg.film_stock) is not None)
+    sls, res = _by_strips(lambda sl, H_s=H_s: (lambda r: (r[0], r[1] if need_sub else None, r[2]))(P.apply_stage3_sublayer_sensitometry(H_s[sl], film, latitude_mode=cfg.latitude_mode)), H_img, W_img)
+    del H_s; D_0, h_log = _join(sls, [r[0] for r in res]), _join(sls, [r[2] for r in res]); D_sub = _join(sls, [r[1] for r in res]) if need_sub else None; del res
     if DIR_MODEL == "iie" and cfg.enable_dir_couplers and not cfg.film_stock.startswith(IIE_UNMEASURED):
         D_DIR, D_sub_DIR = apply_dir_iie(h_log, D_0, D_sub, film, pixel_pitch_um, cfg)
-    else:
-        D_DIR, D_sub_DIR = P.apply_stage4_dir_couplers(D_0, D_sub, pixel_pitch_um, cfg)
+    else:  # without sub-layers the engine's stage 4 gets a one-layer view of the totals (its sub-layer output is then unused)
+        D_DIR, D_sub_DIR = P.apply_stage4_dir_couplers(D_0, D_sub if need_sub else D_0[:, :, None, :], pixel_pitch_um, cfg)
     if ISO_GRAIN and cfg.enable_grain:
         D_cmy = iso_grain(D_DIR, D_sub_DIR, film, pixel_pitch_um, cfg)
     else:

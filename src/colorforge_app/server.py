@@ -3,7 +3,7 @@
 Heavy work runs one job at a time on a worker thread, and the page polls /api/state. Preview requests run straight away.
 Usage: python server.py [--port 8765] [--no-browser]   (or env\\run_colorforge.bat)
 """
-import argparse, io, json, os, queue, shutil, subprocess, sys, tempfile, threading, time, traceback, webbrowser
+import argparse, json, os, queue, shutil, subprocess, sys, tempfile, threading, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -62,6 +62,7 @@ FORMATS = [
 
 state = dict(ready=False, busy=False, engine=None, message="Warming up the engines", error=None, file=None, generation=0, physics=None, plan=None, capture=None, seconds={}, auto_ev=None, exposure_info=None, exports=[], device="starting", films=FILMS, formats=FORMATS, module="chromeforge", nega=None, cine=None, rev=None)
 studio = None; jobs = queue.Queue(); lock = threading.Lock(); thumbs = {}; extra_files = []
+THUMBS_MAX = 600  # strip thumbnails kept in memory (about 10 KB each)
 studios = {}; engines = {}  # module id -> engine instance / engine module (ChromeForge at start, NegaForge when first used)
 
 
@@ -221,18 +222,27 @@ def file_entry(p, group):
     return dict(path=str(p), name=p.name, group=group, mb=round(p.stat().st_size / 1e6, 1))
 
 
-def list_files(near=None):
-    """near: a scan's path; its folder (the roll) is listed first, in frame order."""
+def list_files(near=None, scans=False):
+    """near: a scan's path; its folder (the roll) is listed first, in frame order.
+    scans: film scans only (ReversalForge): the roll and added files, not the sample photos."""
     out = []
     if near and Path(near).parent.is_dir():
         out += [file_entry(p, "This roll") for p in sorted(Path(near).parent.iterdir()) if p.suffix.lower() in EXT]
     seen = {e["path"] for e in out}
     out += [file_entry(p, "Added") for p in extra_files if p.exists() and str(p) not in seen]
+    if scans:
+        return out
     out += [file_entry(p, "Your photos") for p in sorted((ROOT / "samples").glob("*"), reverse=True) if p.suffix.lower() in EXT]
     t = ROOT / "samples" / "test_formats"
     for sub, g in (("raw", "Cameras and phones"),):
         out += [file_entry(p, g) for p in sorted((t / sub).glob("*")) if p.suffix.lower() in EXT]
     return out
+
+
+def page(name):
+    """An app page, with the version from the VERSION file (major.minor) in place of __VERSION__."""
+    v = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").is_file() else "1"
+    return (HERE / name).read_bytes().replace(b"__VERSION__", ("v" + ".".join(v.split(".")[:2])).encode())
 
 
 def make_thumb(path):
@@ -259,7 +269,9 @@ def make_thumb(path):
     except Exception:
         im = _tiff_preview(p)
     if im is None:
-        thumbs[key] = None; return None
+        thumbs[key] = None; return None  # unreadable files are remembered too, so the strip does not retry them
+    while len(thumbs) >= THUMBS_MAX:  # oldest first (dicts keep insertion order)
+        thumbs.pop(next(iter(thumbs)), None)
     k = 150 / im.shape[0]; ok, b = cv2.imencode(".jpg", cv2.resize(im, (max(1, int(im.shape[1] * k)), 150), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 78])
     thumbs[key] = b.tobytes() if ok else None
     return thumbs[key]
@@ -291,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, body, ctype="application/json", code=200):
-        self.send_response(code); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
+        self.send_response(code); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
 
     def _json(self, o, code=200):
         self._send(json.dumps(o, default=str).encode(), code=code)
@@ -300,6 +312,12 @@ class Handler(BaseHTTPRequestHandler):
         """Other web pages can send requests to localhost: only accept POSTs from our own page."""
         origin = self.headers.get("Origin")
         return origin is None or origin == f"http://{self.headers.get('Host')}"
+
+    def _our_host(self):
+        """DNS rebinding: a web page whose name is made to point at 127.0.0.1 would pass the origin test and could read the
+        file list and pictures. Answer only requests addressed to this machine by its loopback name."""
+        h = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return h in ("127.0.0.1", "localhost", "::1")
 
     def _ready_image(self, q, fn):
         eng = cur()
@@ -313,13 +331,15 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc(); self._send(str(e).encode(), "text/plain", 500)
 
     def do_GET(self):
+        if not self._our_host():
+            return self._send(b"forbidden", "text/plain", 403)
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/":
-            return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return self._send(page("index.html"), "text/html; charset=utf-8")
         if u.path == "/negaforge":
-            return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")  # one page; it switches to NegaForge's panels by its path
+            return self._send(page("index.html"), "text/html; charset=utf-8")  # one page; it switches to NegaForge's panels by its path
         if u.path == "/reversalforge":
-            return self._send((HERE / "reversal.html").read_bytes(), "text/html; charset=utf-8")
+            return self._send(page("reversal.html"), "text/html; charset=utf-8")
         if u.path == "/api/rev/frame.jpg":  # crop and rotate: the framed scan, turned and straightened, not cropped
             eng = studios.get("reversalforge")
             if state.get("module") != "reversalforge" or eng is None or eng.current is None or eng.current.Dcam0 is None:
@@ -329,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 traceback.print_exc(); return self._send(str(e).encode(), "text/plain", 500)
         if u.path == "/cineforge":
-            return self._send((HERE / "cine.html").read_bytes(), "text/html; charset=utf-8")  # its own page: looks to choose from, not sliders
+            return self._send(page("cine.html"), "text/html; charset=utf-8")  # its own page: looks to choose from, not sliders
         if u.path == "/api/cine/look.jpg":  # id 0 is the ungraded rendering; tiles are made by the engine and only encoded here
             eng = studios.get("cineforge"); gq = {k: q[k][0] for k in engines["cineforge"].GRADE_DEFAULTS if k in q} if eng else {}
             b = eng.tile(int(q.get("id", ["0"])[0]), gq) if eng and eng.current else None
@@ -345,9 +365,9 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self._json(state)
         if u.path == "/api/files":
-            return self._json(list_files(q.get("near", [None])[0]))
+            return self._json(list_files(q.get("near", [None])[0], q.get("scans", ["0"])[0] == "1"))
         if u.path == "/api/thumb":
-            b = make_thumb(q["path"][0]) if Path(q["path"][0]).exists() else None
+            p = q.get("path", [""])[0]; b = make_thumb(p) if p and Path(p).is_file() else None
             return self._send(b, "image/jpeg") if b else self._send(b"", "text/plain", 404)
         if u.path == "/api/view.jpg":
             return self._ready_image(q, cur().view if cur() else None)
@@ -358,11 +378,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send(b"not found", "text/plain", 404)
 
     def do_POST(self):
-        if not self._local_only():
+        if not self._our_host() or not self._local_only():
             return self._json(dict(error="forbidden"), 403)
         u = urlparse(self.path); n = int(self.headers.get("Content-Length", 0))
         if u.path == "/api/upload":  # drag and drop: copy into a temporary inbox
-            INBOX.mkdir(exist_ok=True); name = Path(parse_qs(u.query)["name"][0]).name; p = INBOX / name
+            INBOX.mkdir(exist_ok=True); name = Path(parse_qs(u.query).get("name", ["upload"])[0]).name; p = INBOX / name
             if p.suffix.lower() not in EXT:  # read the body, keep nothing
                 left = n
                 while left > 0:
@@ -387,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                 extra_files.insert(0, Path(p))
             return self._json(dict(path=p))
         if u.path == "/api/open":
-            if not Path(d["path"]).is_file():
+            if not d.get("path") or not Path(d["path"]).is_file():
                 return self._json(dict(error="file not found"), 404)
             if Path(d["path"]).suffix.lower() not in EXT:
                 set_state(error=RAW_ONLY); return self._json(dict(error=RAW_ONLY), 415)

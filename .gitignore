@@ -10,6 +10,9 @@
 !/VERSION
 !/assets/
 !/requirements.txt
+!/docs/
+/docs/*
+!/docs/APP_SPEC.md
 
 !/src/
 /src/*
@@ -57,6 +60,8 @@
 !/tests/test_chromeforge_v2.py
 !/tests/test_grain_iso.py
 !/tests/test_film_develop.py
+!/tests/test_nstudio_print.py
+!/tests/test_grades.py
 !/tests/cineforge_engine_tests/
 !/tests/reversalforge_tests/
 

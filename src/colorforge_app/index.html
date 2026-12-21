@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>ColorForge v1.0 · ChromeForge</title>
+<title>ColorForge __VERSION__ · ChromeForge</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -137,7 +137,7 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
 .out button:hover{border-color:var(--line2)}.out button.on{border-color:var(--amber);background:#2a200f}
 .out i{width:13px;height:13px;border-radius:50%;border:1px solid var(--line2);flex:none}.out .on i{border:4px solid var(--amber)}
 .out b{font-weight:500;display:block;font-size:12px}.out small{display:block;font-size:10.5px;color:var(--faint);line-height:1.25}
-.export{position:sticky;bottom:8px;z-index:2;margin-top:10px;width:100%;padding:10px;border-radius:8px;background:linear-gradient(#f9b84a,#e9962a);color:#201503;font-weight:600;font-size:13.5px}
+.export{position:sticky;bottom:8px;z-index:2;margin-top:10px;width:100%;padding:10px;border-radius:8px;background:linear-gradient(#f9b84a,#e9962a);color:#201503;font-weight:600;font-size:13.5px;box-shadow:0 -14px 10px -2px var(--panel),0 8px 0 0 var(--panel)}
 .export:hover{filter:brightness(1.08)}.export[disabled]{background:var(--line);color:var(--faint);cursor:not-allowed;filter:none}
 .done{margin-top:9px;font-size:11px;color:var(--muted);line-height:1.35;user-select:text}.done b{color:var(--green);font-weight:500;word-break:break-all}
 .link{color:var(--amber2);text-decoration:underline;font-size:11px}
@@ -164,7 +164,7 @@ input[type=range]:hover::-webkit-slider-thumb{background:var(--amber2)}
 <body>
 <div class="app" id="app">
   <header class="top">
-    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v1.0</small></div></div>
+    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">__VERSION__</small></div></div>
     <nav class="modules" aria-label="Modules">
       <button class="on" aria-current="true" title="Slide film emulation">ChromeForge</button>
       <button disabled title="Negative film emulation. Coming later">NegaForge <em>soon</em></button>
@@ -321,6 +321,8 @@ function drawHist(img){const W=128,H=Math.max(1,Math.round(W*img.naturalHeight/i
   const g=$('hist'),o=g.getContext('2d');o.clearRect(0,0,g.width,g.height);o.globalCompositeOperation='screen';const m=Math.max(...b.flatMap(a=>[...a].slice(2,126)),1);
   ['#e4572e','#6fbf6a','#4a78d8'].forEach((col,k)=>{o.fillStyle=col+'cc';o.beginPath();o.moveTo(0,g.height);for(let i=0;i<128;i++)o.lineTo(i/127*g.width,g.height-Math.min(1,Math.sqrt(b[k][i]/m))*g.height*.96);o.lineTo(g.width,g.height);o.fill()});
   o.globalCompositeOperation='source-over';o.strokeStyle='#ffffff14';o.lineWidth=1;for(const p of[.25,.5,.75]){o.beginPath();o.moveTo(p*g.width,0);o.lineTo(p*g.width,g.height);o.stroke()}}
+{const g=$('hist'),o=g.getContext('2d');o.strokeStyle='#ffffff10';for(const p of[.25,.5,.75]){o.beginPath();o.moveTo(p*g.width,0);o.lineTo(p*g.width,g.height);o.stroke()}  // idle: the empty scale and its name until a photo is shown
+ o.fillStyle='#ffffff40';o.font='20px ui-monospace,monospace';o.textAlign='center';o.textBaseline='middle';o.fillText('histogram',g.width/2,g.height/2)}
 
 // ---- viewer: one scale (z = CSS pixels per source pixel) and one origin (vx, vy = source pixel at the canvas corner)
 const V={z:1,vx:0,vy:0,fit:1,atFit:true,hi:null,token:0,timer:0,split:.5};const dpr=()=>devicePixelRatio||1,cv=()=>$('canvas');
@@ -431,7 +433,7 @@ let built=false,modPosted=false;
 // ---- NegaForge: negative -> darkroom print -> grading. Same viewer, strip and export as ChromeForge.
 const darkEls={};let negaReset=()=>{};
 if(NEGA){
-  document.title='ColorForge v1.0 · NegaForge';
+  document.title='ColorForge __VERSION__ · NegaForge';
   for(const k in PHYS0)delete PHYS0[k];Object.assign(PHYS0,{wb:'native',stops:'native',density:0,dye_sep:1,grain:true,halation:true,denoise:'auto',lens:true});  // what a new photo starts from (the film stays)
   const head=id=>$(id).closest('.sec').querySelector('h3'),txt=(h,t)=>{for(const n of h.childNodes)if(n.nodeType===3&&n.textContent.trim()){n.textContent=t;return}};
   txt(head('physics'),'Negative');txt(head('colour'),'Darkroom');txt(head('calibrate'),'Calibrate · grading');txt($('shelf').closest('.sec').querySelector('h3'),'Negative film');
