@@ -1,9 +1,10 @@
-# ReversalForge: scanned film to colour (three-channel engine, 2026-12-18; not in the app yet)
+# ReversalForge: scanned film to colour (Adaptive Tri-Chrome, 2026-12-21; not in the app yet)
 
 A camera scan of film (raw: a photo of the film on a light) -> a finished colour picture. Colour negative (C-41, ECN-2),
 unmasked or cross-processed negative, black-and-white negative and slide film. The three colour records of the film are read as
 three separate records and made positive on one exposure axis; there is no paper or lab-scanner model. The engine reads the
-whole roll first and sets itself from it, so nothing is set per film. Engine file: `rstudio.py` (same shape as
+whole roll first and sets itself from it, then measures every frame on its own (Adaptive Tri-Chrome, below), so nothing is
+set per film or per frame by hand. No AI and no learned or fitted look anywhere in the colour and tone path. Engine file: `rstudio.py` (same shape as
 `src/negaforge/nstudio.py`).
 
 Command line, a whole roll:
@@ -22,8 +23,8 @@ sprocket holes and the rebate.
 | 1 Frame | `frame.py` | the picture box from the sprocket holes (`film_box`) or the frame edges (`frame_box`); the holder's soft edge trimmed (`trim_edges`, at most 1.3 % a side); mirror and quarter turns | thresholds `assumption` |
 | 2 Scan | `scan.py` | light from the bare-light frames or the sprocket holes, its unevenness as a smooth field; base from the blank-film frame or the rebate; scan density D = -log10(scan / (light x base x field)), so the film base is 0 | measured; field shape `assumption` |
 | 2 Dust | `dust.py` | dust, hair and scratches found on the scan densities (morphological top-hat, dust's channel shares, picture lines rejected), filled by normalised convolution plus matched grain; only masked pixels change; mask exported | classical, thresholds `assumption` |
-| 3 Roll | `adapt.py` | the roll read once from small cached scans (900 px, about 30 s for 40 frames): film kind, grey points, sunlit white (below) | see below |
-| 4 Positive | `trichrome.py` | separate, grey line, frame grey, exposure, tone (below) | see below |
+| 3 Roll | `adapt.py`, `film_id.py` | the roll read once from small cached scans (900 px): film kind, film identity, grey points, joint grey line under the frames' light, sunlit white (below) | see below |
+| 4 Positive | `trichrome.py`, `adaptive_trichrome.py` | colour negatives: separation, then the Adaptive Tri-Chrome frame model (below). Slides and B&W: `trichrome.py` meter and tone | see below |
 | 5 Calibrate | NegaForge `grade.py` | grading in log exposure about mid grey; sliders: print exposure (+ darker), red/green/blue in printer points (0.025 log each) | as NegaForge |
 | 6 Output | `rstudio.py` | full resolution, Display P3 (JPEG, JPEG XL, TIFF), dust mask, a `history.jsonl` record of every number used | |
 
@@ -34,25 +35,38 @@ sprocket holes and the rebate.
 | Film kind | `kind_of`: slide if over 30 % of a typical frame is below the base (a slide's rebate is black); black and white if the channels hardly differ (residual under 5 % of the green spread); colour negative if the base passes under 0.6 of red's light in blue (orange mask), else clear negative (cross-processed, unmasked). Measured base B/R 0.30-0.34 on three C-41 rolls | thresholds `assumption`, checked on three rolls |
 | Grey points | `trichrome.grey_points`: per green-density band, the peak of the pooled histogram of R-G and B-G over all frames; each frame weighs its pixels, capped at 3 x the median frame, so one big single-colour frame cannot move the line (a roll-wide grey estimate, as in Kwon, US 5,959,720) | measured; cap `assumption` |
 | Sunlit white | `trichrome.sun_ratio`: weighted median R/G and B/G over the three densest well-filled bands; 0.73 : 1 : 1.30 (median of three rolls) when the roll has no dense end | measured |
-| Film data | the film's dye matrix and green contrast from its profile; `film="auto"` uses Kodak UltraMax 400 (a typical C-41 film) | `datasheet`; the choice `assumption` |
+| Film data | the film's dye matrix and green contrast from its profile. `film="auto"`: `film_id.identify_film`, likelihood of each candidate film from the roll's base colour and neutral slopes (UltraMax 400 when nothing fits); `detect_cinema_xpro` picks Vision3 50D's dye matrix for an ECN-2 film cross-processed in C-41 (base B/R >= 0.332 and a kinked grey line, measured on three rolls) | `datasheet`; tolerances and thresholds `assumption` |
+| Scan light | white-LED spectrum fitted to the measured light colour (`invert.fit_light`) | measured; spectrum shape `assumption` |
 | Camera | from the raw's EXIF model; sensitivities from the DISPE database (Jiang et al. 2013; NEX-5N used for NEX-5R) | measured |
 
-## The three-channel engine (`trichrome.py`)
-
-The formulas are at the top of the file.
+## The roll stage (`trichrome.py`, `invert.py`)
 
 | Step | What it does | Provenance |
 |---|---|---|
-| Separate | half of the dyes' cross-talk removed by the inverse of the film's density matrix through the camera (`invert.py`: film dye and base spectra, camera sensitivities, scan light fitted to the measured light colour). Not for black and white or slides | matrix `datasheet`; share 0.5 `assumption` |
-| Grey line | `fit_line`: red and blue density of a grey at every exposure, each layer D = gamma log10(1 + a H), fitted 80 % toward the roll's grey points and to its sunlit white. One line for the whole roll, so no crossover. Black and white: one line for all three | measured; 80 % share `assumption` |
-| Frame grey | `frame_grey`: a small cast of a thin or shaded frame, at most 0.04 density, only when over 20 % of the frame is one clear grey, nothing at black | `assumption` |
+| Separate | the dyes' cross-talk removed through a 3D inverse table of the film model (`invert.py`: dye and base spectra, camera sensitivities, scan light; Gauss-Newton, Tikhonov 0.008, DIR interimage 0.55), blended 0.8 and gated by the frame's measured density noise; off on an unrecoverable frame | model `datasheet`; blend, reg., DIR `assumption` |
+| Grey line | `fit_joint_roll`: red and blue density of a grey at every exposure, each layer D = gamma log10(1 + a H), fitted jointly to the roll's grey points with each frame's light free along the daylight locus. One line for the roll, so no crossover | measured; weights `assumption` |
 | Exposure | H = 10^(E / gamma) - 1, gamma from the green curve; 0 at the film base, so black is measured. Slides: density above the clearest picture of the roll, read as transmission | `datasheet` |
-| Tone | exposure and black per frame, one S-curve about 18 % grey, 60 % per channel, colour fading to grey in the deepest shadows. Slides keep their own tone | `assumption` |
+
+## Adaptive Tri-Chrome (`adaptive_trichrome.py`), per frame
+
+Measured once on the preview (1400 px), applied at any size, in scene exposure H. The formulas are in the file.
+
+| Step | What it does | Provenance |
+|---|---|---|
+| Veil floor | flare, fog, leak and mask rest: the frame's lower envelope (1 % floor of 14 tiles across, lower-expectile 2nd-order surface, only dark tiles count, never above the darkest nearby pixels). Its grey part removed except 15 % (the toe); the tint of every dark tile's black point removed in full. A tint at the black of a whole region is added light; a coloured object has its colour above its own black and is not touched. Subtracted, never scaled | measured per frame; tiles, 15 % `assumption` |
+| Frame light | MAP of the frame's grey in log R/G, B/G, prior along (0.20) and across (0.08) the illuminant locus, applied only as far as the frame has greys | measured; priors `assumption` |
+| Grey ridge | per luminance band (10), where the frame's greys sit: candidate peaks, one path through the bands by dynamic programming (mass, closeness to the roll grey or to a whole-frame cast, smoothness). Removed per pixel by its luminance only, so it cannot bleed; colour fades in the toe (little dye signal) | measured; spreads `assumption` |
+| Colour noise | self-guided filter on log chromaticity, radius 90 um on the film, strength from the measured chroma noise; luminance untouched, colour edges above the noise kept | measured noise; radius `assumption` |
+| Meter, tone | `trichrome.meter(adaptive)`, `trichrome.render` | `assumption` |
+| Print contrast | the frame's scene log-luminance range (1 %..99 %, inner crop) onto L* with soft knees, as the negative's density range is printed; texture and clarity of L* x1.18 / x1.25 at 60 / 180 / 720 um with edge-preserving bases (no halos), black stays black. One factor per pixel, so the colour is unchanged | measured range; gains `assumption` |
+
+Values stay signed (grain around black) until the colour noise filter; one clip at 0 after it.
 
 Known limits: a mounted slide with no rebate in the frame is not detected (use `--kind slide`); the slide and black-and-white
 paths have synthetic tests only so far; slides use camera RGB as Display P3 without a camera matrix.
 
-The print and lab-scanner engine that came before (2026-11-17 to 2026-12-17: DISPE papers and cine print film, Noritsu and
+The first three-channel positive (fixed frame grey and S-curve, 2026-12-18) was replaced by Adaptive Tri-Chrome on
+2026-12-21. The print and lab-scanner engine that came before it (2026-11-17 to 2026-12-17: DISPE papers and cine print film, Noritsu and
 Frontier scanner models, grey balance, luminance-first tone) was replaced by this engine on 2026-12-18.
 
 `bridge.py` is the one documented exception to "module folders never import each other": ReversalForge reads NegaForge's DISPE
@@ -61,4 +75,5 @@ spectral database, film profiles and grade tools, and changes none of them. No f
 `metadata.provenance`).
 
 Tests: `tests/reversalforge_tests` (film model, light field, dust repair, frame tools, grey line recovery, a roll that one frame
-cannot outvote, film kinds). Test scans are not in the repository.
+cannot outvote, film kinds, roll stage, and Adaptive Tri-Chrome on synthetic frames: pink veil removed with a red object kept,
+ridge by luminance only, colour noise without bleed, contrast without colour change). Test scans are not in the repository.
