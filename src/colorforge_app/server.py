@@ -60,7 +60,7 @@ FORMATS = [
     dict(id="dng", name="DNG", detail="16-bit linear, keeps HDR range, for further editing"),
 ]
 
-state = dict(ready=False, busy=False, engine=None, message="Warming up the engines", error=None, file=None, generation=0, physics=None, plan=None, capture=None, seconds={}, auto_ev=None, exposure_info=None, exports=[], device="starting", films=FILMS, formats=FORMATS, module="chromeforge", nega=None, cine=None)
+state = dict(ready=False, busy=False, engine=None, message="Warming up the engines", error=None, file=None, generation=0, physics=None, plan=None, capture=None, seconds={}, auto_ev=None, exposure_info=None, exports=[], device="starting", films=FILMS, formats=FORMATS, module="chromeforge", nega=None, cine=None, rev=None)
 studio = None; jobs = queue.Queue(); lock = threading.Lock(); thumbs = {}; extra_files = []
 studios = {}; engines = {}  # module id -> engine instance / engine module (ChromeForge at start, NegaForge when first used)
 
@@ -85,6 +85,32 @@ def cine_info(eng=None):
     return clean(dict(models=cs.models(), tonal=cs.TONAL, formats=cs.FORMATS, defaults=cs.OPTIONS_DEFAULTS, photo=eng.info()))
 
 
+_FILM_WORDS = dict(kodak="Kodak", fujifilm="Fujifilm", vision3="Vision3", colorplus="ColorPlus", ultramax="UltraMax", c200="C200")
+
+
+def film_name(fid):
+    return " ".join(_FILM_WORDS.get(w, w.capitalize()) for w in str(fid).split("_"))
+
+
+def rev_info():
+    """What the ReversalForge page shows: its options, and the open scan's measured facts."""
+    rs = engines["reversalforge"]; eng = studios["reversalforge"]; s = eng.current
+    import film_id
+    films = [dict(id=f, name=film_name(f)) for f in film_id.CANDIDATE_FILMS]
+    photo = None
+    if s is not None and s.tri is not None:
+        inv = s.inversion or {}; fid = inv.get("film_id") or {}; top = fid.get("top3") or []
+        H, W = s.D.shape[:2]; H0, W0 = s.Dcam0.shape[:2]
+        photo = dict(file=s.path.name, path=str(s.path), width=W, height=H, framed_width=W0, framed_height=H0, make=s.rep.get("make"), model=s.rep.get("model"),
+                     kind=inv.get("kind"), kind_source=inv.get("kind_source"), film=s.film, film_name=film_name(s.film),
+                     film_auto=fid.get("film_id"), film_top=[dict(id=x["film_id"], name=film_name(x["film_id"]), p=x["prob"]) for x in top], film_confidence=fid.get("confidence"),
+                     cinema_xpro=bool((inv.get("cinema_xpro") or {}).get("is_cinema_xpro")), frames=inv.get("frames"),
+                     dust=dict(specks=(s.dust_rep or {}).get("specks"), pixels_pct=(s.dust_rep or {}).get("pixels_pct")),
+                     seconds=dict(s.seconds))
+    return clean(dict(films=films, kinds=list(rs.KINDS), formats=rs.FORMATS, physics=rs.PHYSICS_DEFAULTS, adjust=rs.ADJUST_DEFAULTS,
+                      angle_max=rs.ANGLE_MAX, photo=photo))
+
+
 def set_state(**k):
     with lock:
         state.update(k)
@@ -92,7 +118,7 @@ def set_state(**k):
 
 def clean(o):
     """JSON-safe copy of report values (numpy scalars and tuples)."""
-    return json.loads(json.dumps(o, default=lambda v: v.item() if hasattr(v, "item") else str(v)))
+    return json.loads(json.dumps(o, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v)))  # numpy scalars and arrays
 
 
 def capture_info(s):
@@ -123,7 +149,11 @@ def worker():
                 if mid == "cineforge" and mid not in studios:
                     set_state(message="Loading CineForge", engine="input"); sys.path.insert(0, str(ROOT / "src" / "cineforge")); import cinestudio
                     studios[mid] = cinestudio.Studio(status=lambda **k: set_state(**k)); engines[mid] = cinestudio
-                set_state(module=mid, physics=dict(engines[mid].PHYSICS_DEFAULTS), nega=nega_info(engines["negaforge"]) if mid == "negaforge" else None, cine=cine_info() if mid == "cineforge" else None, file=None, capture=None, plan=None, seconds={})
+                if mid == "reversalforge" and mid not in studios:
+                    set_state(message="Loading ReversalForge", engine="input"); sys.path.insert(0, str(ROOT / "src" / "reversalforge")); import rstudio
+                    studios[mid] = rstudio.Studio(status=lambda **k: set_state(**k)); engines[mid] = rstudio
+                set_state(module=mid, physics=dict(engines[mid].PHYSICS_DEFAULTS), nega=nega_info(engines["negaforge"]) if mid == "negaforge" else None, cine=cine_info() if mid == "cineforge" else None,
+                          rev=rev_info() if mid == "reversalforge" else None, file=None, capture=None, plan=None, seconds={})
             elif kind == "open" and state["module"] == "cineforge":  # CineForge: load, then solve the looks; nothing else is rendered until one is chosen
                 eng = cur(); set_state(file=Path(arg["path"]).name, plan=None, capture=None, seconds={}, cine=dict(state["cine"], photo=None))
                 try:
@@ -137,6 +167,20 @@ def worker():
             elif kind == "cine_render":
                 eng = cur(); rec = eng.render(arg["look"], arg.get("format", "jpeg"), OUT, arg.get("grade"))
                 set_state(exports=[clean(rec)] + state["exports"][:19], seconds=dict(eng.current.seconds), cine=cine_info())
+            elif kind in ("open", "physics") and state["module"] == "reversalforge":  # the engine caches the scan: a new frame, film or crop re-reads only what changed
+                eng = cur()
+                if kind == "open":
+                    if arg.get("purge"):
+                        eng.purge()
+                    set_state(file=Path(arg["path"]).name, seconds={}, rev=dict(state["rev"], photo=None))
+                    path, phys = arg["path"], arg.get("physics") or dict(engines["reversalforge"].PHYSICS_DEFAULTS)
+                else:
+                    path, phys = str(eng.current.path), arg
+                try:
+                    s = eng.open(path, phys)
+                except Exception as e:
+                    traceback.print_exc(); raise UserError(f"{Path(path).name} could not be turned positive ({type(e).__name__}: {str(e)[:160]})")
+                set_state(physics=clean(s.physics), seconds=dict(s.seconds), rev=rev_info(), generation=state["generation"] + 1)
             elif kind == "open":
                 eng = cur()
                 if arg.get("purge"):  # leaving a photo: free its memory before loading the next one
@@ -163,8 +207,8 @@ def worker():
 
 
 def adjust_from(q):
-    if state.get("module") == "negaforge":  # every NegaForge control, numbers and the two named ones
-        d = engines["negaforge"].ADJUST_DEFAULTS
+    if state.get("module") in ("negaforge", "reversalforge"):  # every control of the engine, numbers and the named ones
+        d = engines[state["module"]].ADJUST_DEFAULTS
         return {k: (q.get(k, [v])[0] if isinstance(v, str) else float(q.get(k, [v])[0])) for k, v in d.items()}
     a = {}
     for k in ("hl_hue", "hl_amt", "mid_hue", "mid_amt", "sh_hue", "sh_amt", "exposure", "temp", "tint", "contrast", "low", "mid", "high", "saturation", "vibrance"):
@@ -177,8 +221,13 @@ def file_entry(p, group):
     return dict(path=str(p), name=p.name, group=group, mb=round(p.stat().st_size / 1e6, 1))
 
 
-def list_files():
-    out = [file_entry(p, "Added") for p in extra_files if p.exists()]
+def list_files(near=None):
+    """near: a scan's path; its folder (the roll) is listed first, in frame order."""
+    out = []
+    if near and Path(near).parent.is_dir():
+        out += [file_entry(p, "This roll") for p in sorted(Path(near).parent.iterdir()) if p.suffix.lower() in EXT]
+    seen = {e["path"] for e in out}
+    out += [file_entry(p, "Added") for p in extra_files if p.exists() and str(p) not in seen]
     out += [file_entry(p, "Your photos") for p in sorted((ROOT / "samples").glob("*"), reverse=True) if p.suffix.lower() in EXT]
     t = ROOT / "samples" / "test_formats"
     for sub, g in (("raw", "Cameras and phones"),):
@@ -269,6 +318,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if u.path == "/negaforge":
             return self._send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")  # one page; it switches to NegaForge's panels by its path
+        if u.path == "/reversalforge":
+            return self._send((HERE / "reversal.html").read_bytes(), "text/html; charset=utf-8")
+        if u.path == "/api/rev/frame.jpg":  # crop and rotate: the framed scan, turned and straightened, not cropped
+            eng = studios.get("reversalforge")
+            if state.get("module") != "reversalforge" or eng is None or eng.current is None or eng.current.Dcam0 is None:
+                return self._send(b"", "text/plain", 409)
+            try:
+                return self._send(eng.frame_view(q.get("mirror", ["0"])[0] == "1", int(q.get("turns", ["0"])[0]), float(q.get("angle", ["0"])[0])), "image/jpeg")
+            except Exception as e:
+                traceback.print_exc(); return self._send(str(e).encode(), "text/plain", 500)
         if u.path == "/cineforge":
             return self._send((HERE / "cine.html").read_bytes(), "text/html; charset=utf-8")  # its own page: looks to choose from, not sliders
         if u.path == "/api/cine/look.jpg":  # id 0 is the ungraded rendering; tiles are made by the engine and only encoded here
@@ -286,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 return self._json(state)
         if u.path == "/api/files":
-            return self._json(list_files())
+            return self._json(list_files(q.get("near", [None])[0]))
         if u.path == "/api/thumb":
             b = make_thumb(q["path"][0]) if Path(q["path"][0]).exists() else None
             return self._send(b, "image/jpeg") if b else self._send(b"", "text/plain", 404)
@@ -335,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             jobs.put(("open", dict(path=d["path"], physics=d.get("physics"), purge=d.get("purge", False)))); set_state(busy=True, error=None, file=Path(d["path"]).name)
             return self._json(dict(ok=True))
         if u.path == "/api/module":
-            if d.get("id") not in ("chromeforge", "negaforge", "cineforge"):
+            if d.get("id") not in ("chromeforge", "negaforge", "cineforge", "reversalforge"):
                 return self._json(dict(error="unknown module"), 404)
             if d["id"] != state.get("module"):
                 jobs.put(("module", dict(id=d["id"]))); set_state(busy=True, error=None)

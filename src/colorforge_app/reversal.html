@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ColorForge v1.0 · ReversalForge</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Same tokens and top bar as the other pages; the accent here is the negative orange. The page applies no image effect. */
+:root{
+  --bg:#0d0c0b;--panel:#151311;--panel2:#1c1916;--line:#2b2723;--line2:#3a342e;
+  --text:#ece5d8;--muted:#978e81;--faint:#655e54;
+  --amber:#f4a630;--amber2:#ffcf7a;--red:#e4572e;--green:#7fc77a;--rev:#e98a4a;--rev2:#ffc49a;--revd:#5c3820;
+  --ui:Bahnschrift,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.4 var(--ui);overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:6px 8px;width:100%;margin-bottom:10px}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--rev);outline-offset:2px}
+.app{display:grid;height:100vh;grid-template:50px minmax(0,1fr) 112px/clamp(220px,22vw,300px) minmax(0,1fr) clamp(220px,22vw,300px);grid-template-areas:"top top top" "left stage right" "strip strip right"}
+.top{grid-area:top;display:flex;align-items:center;gap:26px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:.2px}
+.brand b{font-weight:600}.brand span{color:var(--muted);font-weight:300}
+.mark{width:26px;height:26px;position:relative;isolation:isolate}
+.mark i{position:absolute;width:15px;height:15px;border-radius:50%;mix-blend-mode:screen}
+.mark i:nth-child(1){left:0;top:0;background:#e4572e}.mark i:nth-child(2){right:0;top:0;background:#7fc77a}.mark i:nth-child(3){left:5.5px;bottom:0;background:#4a78d8}
+.modules{display:flex;gap:2px;background:var(--bg);padding:3px;border-radius:9px;border:1px solid var(--line)}
+.modules button{padding:5px 14px;border-radius:6px;color:var(--faint);display:flex;gap:7px;align-items:center}
+.modules button em{font:normal 9px var(--mono);color:var(--faint);border:1px solid var(--line2);border-radius:3px;padding:0 3px;text-transform:uppercase}
+.modules button.on{background:var(--panel2);color:var(--rev2);box-shadow:inset 0 0 0 1px var(--revd)}
+.modules button[disabled]{cursor:not-allowed}
+.spacer{flex:1}
+.device{display:flex;align-items:center;gap:8px;color:var(--muted);font:11px var(--mono)}
+.lamp{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.lamp.ok{background:var(--green);box-shadow:0 0 8px #7fc77a88}
+.lamp.run{background:var(--amber);box-shadow:0 0 10px var(--amber);animation:pulse 1s infinite}
+.lamp.err{background:var(--red)}
+@keyframes pulse{50%{opacity:.35}}
+
+.side{background:var(--panel);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.left{grid-area:left;border-right:1px solid var(--line)}
+.right{grid-area:right;border-left:1px solid var(--line)}
+.sec{padding:14px 15px 15px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 11px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--muted)}
+.sec h3 i{font:normal 10px var(--mono);width:17px;height:17px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--rev)}
+.sec h3 .rst{margin-left:auto;font:10px var(--mono);color:var(--faint);text-transform:none;letter-spacing:0}.sec h3 .rst:hover{color:var(--rev2)}
+.btn{display:block;width:100%;padding:8px 10px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);text-align:center}
+.btn:hover{border-color:var(--rev);color:var(--rev2)}
+.btn[disabled]{color:var(--faint);cursor:not-allowed;border-color:var(--line)}
+.btn.main{border-color:var(--rev);color:var(--rev2);box-shadow:0 0 0 1px var(--revd) inset}
+.btns{display:flex;gap:6px;margin-bottom:10px}.btns .btn{flex:1 1 0;padding:7px 4px}
+.note{color:var(--faint);font-size:11px;margin:8px 0 0;line-height:1.4}
+.note.warn{color:var(--amber2)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:11px 0 0;font-size:12px}
+.facts dt{color:var(--faint)}.facts dd{margin:0;font-family:var(--mono);font-size:11px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 5px;font-size:12px}.row output{font:11px var(--mono);color:var(--rev2)}
+.row.moved output{color:var(--amber2)}
+input[type=range]{width:100%;accent-color:var(--rev);margin:0 0 12px}
+.seg{display:flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:2px;margin-bottom:12px;gap:2px}
+.seg button{flex:1 1 auto;padding:4px 7px;border-radius:5px;color:var(--muted);font-size:11.5px;white-space:nowrap}.seg button.on{background:var(--panel2);color:var(--rev2)}
+.lbl2{font-size:11.5px;color:var(--muted);margin:2px 0 4px}
+.wheels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.wheel{display:grid;gap:3px;justify-items:center;font-size:10.5px;color:var(--muted)}
+.wheel canvas{width:100%;max-width:84px;aspect-ratio:1;cursor:crosshair;touch-action:none;border-radius:50%}
+.wheel small{font:9.5px var(--mono);color:var(--faint)}
+
+/* stage: the positive (or the scan), a 1:1 loupe, and the crop and rotate editor */
+.stage{grid-area:stage;position:relative;min-width:0;min-height:0;background:#080808;display:flex;flex-direction:column}
+.tools{flex:none;display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:#0b0a09}
+.tools .seg{margin:0}.tools .hint{margin-left:auto;color:var(--faint);font-size:11px}
+.view{flex:1 1 0;min-height:0;position:relative;overflow:hidden}
+.view>img{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain;display:block}
+.view.loupe{cursor:grab}.view.loupe.grab{cursor:grabbing}
+#hi{position:absolute;inset:auto;width:auto;height:auto;max-width:none;object-fit:none;image-rendering:auto}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
+.empty h2{margin:0 0 6px;font-weight:400;font-size:21px;color:var(--text)}.empty p{margin:0 0 12px}.empty small{color:var(--faint);display:block;max-width:540px;line-height:1.5}
+.app.drag .stage{outline:2px dashed var(--rev);outline-offset:-8px}
+.work{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:flex;gap:9px;align-items:center;padding:7px 14px;border-radius:9px;background:#100e0cf2;border:1px solid var(--revd);z-index:5;white-space:nowrap}
+.work small{color:var(--muted);font-family:var(--mono);font-size:10.5px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:70%;padding:8px 13px;border-radius:8px;background:#34140c;border:1px solid var(--red);color:#ffc9b8;z-index:6;user-select:text}
+
+.crop{position:absolute;inset:0;background:#080808;z-index:3}
+.crop>img{position:absolute;transform-origin:center center}
+.cbox{position:absolute;box-shadow:0 0 0 9999px #000a;outline:1px solid #fff;cursor:move;touch-action:none}
+.cbox .g{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,transparent calc(33.33% - .5px),#fff6 calc(33.33% - .5px),#fff6 calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),#fff6 calc(66.66% - .5px),#fff6 calc(66.66% + .5px),transparent calc(66.66% + .5px)),
+  linear-gradient(0deg,transparent calc(33.33% - .5px),#fff6 calc(33.33% - .5px),#fff6 calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),#fff6 calc(66.66% - .5px),#fff6 calc(66.66% + .5px),transparent calc(66.66% + .5px))}
+.cbox.fine .g{background-size:12.5% 12.5%;background-image:linear-gradient(90deg,#fff4 1px,transparent 1px),linear-gradient(0deg,#fff4 1px,transparent 1px)}
+.cbox b{position:absolute;width:16px;height:16px;border:3px solid #fff;touch-action:none}
+.cbox b[data-h=nw]{left:-3px;top:-3px;border-width:3px 0 0 3px;cursor:nwse-resize}.cbox b[data-h=ne]{right:-3px;top:-3px;border-width:3px 3px 0 0;cursor:nesw-resize}
+.cbox b[data-h=sw]{left:-3px;bottom:-3px;border-width:0 0 3px 3px;cursor:nesw-resize}.cbox b[data-h=se]{right:-3px;bottom:-3px;border-width:0 3px 3px 0;cursor:nwse-resize}
+.cbox s{position:absolute;touch-action:none}
+.cbox s[data-h=n],.cbox s[data-h=s]{left:16px;right:16px;height:10px;cursor:ns-resize}.cbox s[data-h=n]{top:-5px}.cbox s[data-h=s]{bottom:-5px}
+.cbox s[data-h=w],.cbox s[data-h=e]{top:16px;bottom:16px;width:10px;cursor:ew-resize}.cbox s[data-h=w]{left:-5px}.cbox s[data-h=e]{right:-5px}
+.csize{position:absolute;left:50%;transform:translateX(-50%);top:6px;font:10.5px var(--mono);color:#fff;background:#000b;padding:1px 6px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.cropbar{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;gap:8px;justify-content:center;padding:10px;background:linear-gradient(#0000,#000c)}
+.cropbar .btn{width:auto;padding:7px 18px}
+
+.out{display:grid;gap:6px}
+.out button{display:flex;gap:9px;align-items:center;text-align:left;padding:7px 9px;border-radius:7px;border:1px solid var(--line)}
+.out button i{width:12px;height:12px;border-radius:50%;border:1px solid var(--line2);flex:none}
+.out button.on{border-color:var(--revd);background:var(--panel2)}.out button.on i{background:var(--rev);border-color:var(--rev)}
+.out b{display:block;font-weight:500}.out small{display:block;color:var(--faint);font-size:11px}
+.export{margin-top:10px;width:100%;padding:10px;border-radius:8px;background:linear-gradient(#f3a46b,#d4733a);color:#1c0b02;font-weight:600;font-size:13.5px}
+.export:hover{filter:brightness(1.08)}.export[disabled]{background:var(--line);color:var(--faint);cursor:not-allowed;filter:none}
+.done{margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere;user-select:text}.done b{color:var(--text);font-weight:500}
+.done ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:7px}
+.link{color:var(--rev2);text-decoration:underline;font-size:11px}
+
+.strip{grid-area:strip;position:relative;background:#050505;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.reel{display:flex;gap:3px;height:100%;padding:13px 8px;width:max-content;align-items:stretch;position:relative;min-width:100%}
+.fr{position:relative;height:100%;min-width:70px;background:#17140f;flex:none;opacity:.72;transition:opacity .12s;overflow:hidden}
+.fr:hover{opacity:1}.fr.on{opacity:1;outline:2px solid var(--rev);outline-offset:-2px;z-index:1}
+.fr img{height:100%;display:block}.fr span{position:absolute;left:0;right:0;bottom:0;padding:1px 3px;font:9px var(--mono);color:#ffe6d6;background:#000c;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gap{flex:none;display:flex;align-items:center;font:9.5px var(--mono);color:var(--rev2);writing-mode:vertical-rl;transform:rotate(180deg);padding:0 5px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div><b>Color</b><span>Forge</span> <small style="opacity:.6;font-weight:400">v1.0</small></div></div>
+    <nav class="modules" aria-label="Modules"></nav>
+    <script src="/modulebar.js"></script>
+    <script src="/wheels.js"></script>
+    <div class="spacer"></div>
+    <div class="device"><span class="lamp" id="devLamp"></span><span id="devName">starting</span></div>
+  </header>
+
+  <aside class="side left">
+    <section class="sec"><h3><i>1</i>Scan</h3>
+      <button class="btn" id="browse">Open scan…</button>
+      <div id="inputInfo"><p class="note">A camera raw of a film frame on a light source (ARW, DNG, NEF, CR3, RAF...). The whole roll's frames are read together the first time, so the first frame takes longer. Or drop a file on the stage.</p></div>
+    </section>
+    <section class="sec"><h3><i>2</i>Frame<button class="rst" id="geoReset" title="Back to the auto frame, no turn, no crop">reset</button></h3>
+      <div class="row"><span>Auto frame</span><output id="frameV"></output></div>
+      <div class="seg" id="frameSeg" role="group" aria-label="Auto frame">
+        <button data-v="auto" title="Find the picture from the sprocket holes or the frame edges, and level the scan">On</button>
+        <button data-v="off" title="Keep the whole scan, rebate and holes included; crop it yourself">Off</button></div>
+      <div class="btns"><button class="btn" id="rotL" title="Turn 90° left">⟲ 90°</button><button class="btn" id="rotR" title="Turn 90° right">⟳ 90°</button><button class="btn" id="mir" title="Mirror (scanned from the wrong side)">⇋ Mirror</button></div>
+      <button class="btn main" id="cropBtn" disabled>Crop and straighten…</button>
+      <p class="note" id="geoNote">Colour, contrast and the meter are measured on the picture you keep, so a tight crop gives the cleanest read.</p>
+    </section>
+    <section class="sec" style="border-bottom:0"><h3><i>3</i>Film</h3>
+      <div class="lbl2">Film type</div>
+      <select id="kind" aria-label="Film type"></select>
+      <div class="lbl2">Film stock</div>
+      <select id="film" aria-label="Film stock"></select>
+      <p class="note" id="filmNote">Auto reads the roll: the film base colour and the grey line of every frame.</p>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div class="tools">
+      <div class="seg" id="which" role="group" aria-label="Show"><button data-v="film" class="on" title="The positive">Positive</button><button data-v="before" title="The scan as shot (key B)">Scan</button></div>
+      <div class="seg" id="zoomSeg" role="group" aria-label="Zoom"><button data-v="fit" class="on">Fit</button><button data-v="1" title="True pixels; double-click the picture too">1:1</button></div>
+      <span class="hint" id="hint">Double-click to see true pixels</span>
+    </div>
+    <div class="view" id="view">
+      <img id="pic" alt="Positive" draggable="false" hidden>
+      <img id="hi" alt="" draggable="false" hidden>
+      <div class="empty" id="empty"><div><h2 id="emptyT">Drop a film scan on the stage</h2><p id="emptyP">Or open one on the left</p><small>Scan in → the roll is read once (film, base, scan light) → each frame is measured on its own (veil, light, grey, colour noise, meter, print contrast) → positive. No AI in colour or tone.</small></div></div>
+      <div class="crop" id="crop" hidden>
+        <img id="cimg" alt="Scan to crop" draggable="false">
+        <div class="cbox" id="cbox"><div class="g"></div><b data-h="nw"></b><b data-h="ne"></b><b data-h="sw"></b><b data-h="se"></b><s data-h="n"></s><s data-h="s"></s><s data-h="w"></s><s data-h="e"></s><span class="csize" id="csize"></span></div>
+        <div class="cropbar"><button class="btn" id="cCancel">Cancel</button><button class="btn" id="cFull">Whole picture</button><button class="btn main" id="cApply">Apply</button></div>
+      </div>
+    </div>
+    <div class="work" id="work" hidden><span class="lamp run"></span><span id="workMsg"></span><small id="workTime"></small></div>
+    <div class="toast" id="toast" hidden role="alert"></div>
+  </main>
+
+  <aside class="side right">
+    <section class="sec" id="cropPanel" hidden><h3>Crop and straighten</h3>
+      <div class="lbl2">Shape</div>
+      <div class="seg" id="aspect" role="group" aria-label="Crop shape"></div>
+      <div class="row"><span>Straighten</span><output id="angV">0.0°</output></div>
+      <input type="range" id="ang" step="0.1" value="0" aria-label="Straighten angle">
+      <p class="note">Drag the corners or edges; drag inside to move. Enter applies, Esc cancels. The straighten grid shows while the angle slider moves. The preview here is a quick rough positive for framing only.</p>
+    </section>
+    <div id="adjPanel">
+    <section class="sec"><h3><i>4</i>Colour and tone<button class="rst" id="adjReset">reset</button></h3><div id="colour"></div>
+      <p class="note">All at 0 = the engine's own read of this frame. Print exposure and the three lights act like an enlarger; the rest grades in log exposure about mid grey.</p></section>
+    <section class="sec" style="border-bottom:0"><h3><i>5</i>Export</h3>
+      <div class="out" id="formats" role="radiogroup" aria-label="Output format"></div>
+      <button class="export" id="export" disabled>Export full size</button>
+      <p class="note">Full size is the scan's own pixels inside your crop, Display P3. A dust mask is saved next to it when dust was repaired.</p>
+      <div class="done" id="done"></div>
+    </section>
+    </div>
+  </aside>
+
+  <footer class="strip" id="strip"><div class="reel" id="reel"></div></footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dpr=()=>window.devicePixelRatio||1;
+let autoFilm=null,S={},gen=-1,built=false,modPosted=false,busyStart=0,what='',curPath=null,fmt='jpeg',phys=null,which='film',zoom='fit';
+const rev=()=>S.rev, photo=()=>S.rev&&S.rev.photo;
+const KIND_NAMES={auto:'Auto (from the roll)',colour_negative:'Colour negative (C-41, orange mask)',clear_negative:'Colour negative, clear base (ECN-2 or no mask)',bw_negative:'Black and white negative',slide:'Slide (E-6, positive)'};
+
+// ---- colour and tone: the engine's adjustments, sent with every preview and the export
+const sg=v=>(v>0?'+':'')+Math.round(v);
+const CAL=[
+ {k:'print_ev',l:'Print exposure',min:-2,max:2,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' EV'},
+ {k:'red',l:'Red light',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#2b6f73,#3a342e 50%,#d8463a)'},
+ {k:'green',l:'Green light',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#9a3f8f,#3a342e 50%,#4fae4f)'},
+ {k:'blue',l:'Blue light',min:-12,max:12,step:.5,f:v=>(v>0?'+':'')+v,track:'linear-gradient(90deg,#c9a02a,#3a342e 50%,#3f6fd1)'},
+ {k:'brightness',l:'Brightness',min:-2,max:2,step:.05,f:v=>(v>0?'+':'')+v.toFixed(2)+' stops'},
+ {k:'temp',l:'Temperature',min:-100,max:100,step:1,f:v=>v===0?'0':(v>0?'warm ':'cool ')+Math.abs(v)},
+ {k:'tint',l:'Tint',min:-100,max:100,step:1,f:v=>v===0?'0':(v>0?'magenta ':'green ')+Math.abs(v)},
+ {k:'contrast',l:'Contrast',min:-100,max:100,step:1,f:sg},
+ {k:'highlights',l:'Highlights',min:-100,max:100,step:1,f:sg},
+ {k:'midtones',l:'Midtones',min:-100,max:100,step:1,f:sg},
+ {k:'shadows',l:'Shadows',min:-100,max:100,step:1,f:sg},
+ {k:'saturation',l:'Saturation',min:-100,max:100,step:1,f:sg}];
+const adj={hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0};const aEls={};
+CAL.forEach(c=>{adj[c.k]=0;const r=el('div','row',`<span>${c.l}</span><output></output>`),i=el('input');i.type='range';i.min=c.min;i.max=c.max;i.step=c.step;i.value=0;i.setAttribute('aria-label',c.l);if(c.track)i.style.background='none';
+  const show=()=>{r.querySelector('output').textContent=c.f(+i.value);r.classList.toggle('moved',+i.value!==0)};i.oninput=()=>{adj[c.k]=+i.value;show();requestView()};i.ondblclick=()=>{i.value=0;i.oninput()};show();
+  aEls[c.k]={set:v=>{i.value=v;show()}};$('colour').append(r,i)});
+const W=colourWheels($('colour'),adj,()=>requestView());
+$('adjReset').onclick=()=>{CAL.forEach(c=>{adj[c.k]=0;aEls[c.k].set(0)});W.reset();requestView()};
+const aq=()=>Object.entries(adj).map(([k,v])=>`${k}=${(+v).toFixed(3)}`).join('&')+'&view=positive';
+
+// ---- the stage: the positive or the scan, fitted, with a 1:1 loupe
+let vTimer=0,vTok=0;
+function requestView(){clearTimeout(vTimer);vTimer=setTimeout(loadView,70)}
+async function loadView(){if(!photo()||S.busy)return;const tok=++vTok;const u=`/api/${which==='film'?'view':'before'}.jpg?${aq()}&g=${gen}`;
+  const r=await fetch(u).catch(()=>null);if(tok!==vTok||!r||!r.ok)return;const b=URL.createObjectURL(await r.blob());const im=$('pic');const old=im.src;im.src=b;im.hidden=false;$('empty').hidden=true;if(old.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(old),2000);
+  if(zoom==='1')loadHi()}
+function setWhich(v){which=v;[...$('which').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));requestView()}
+[...$('which').children].forEach(b=>b.onclick=()=>setWhich(b.dataset.v));
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(!$('crop').hidden){if(e.key==='Enter')applyCrop();else if(e.key==='Escape')closeCrop();return}
+  if(e.key==='b'||e.key==='B')setWhich(which==='film'?'before':'film')});
+// loupe: the true pixels of the region on screen, centred where the user asked; drag to move
+const L={cx:.5,cy:.5,dx:0,dy:0};
+function setZoom(v,fx,fy){zoom=v;[...$('zoomSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('view').classList.toggle('loupe',v==='1');
+  if(v==='1'){if(fx!=null){L.cx=fx;L.cy=fy}loadHi()}else{$('hi').hidden=true;$('pic').style.visibility=''}
+  $('hint').textContent=v==='1'?'Drag to move · double-click to fit':'Double-click to see true pixels'}
+[...$('zoomSeg').children].forEach(b=>b.onclick=()=>setZoom(b.dataset.v));
+function picRect(){const im=$('pic'),r=im.getBoundingClientRect(),nw=im.naturalWidth||1,nh=im.naturalHeight||1,k=Math.min(r.width/nw,r.height/nh);return{x:r.left+(r.width-nw*k)/2,y:r.top+(r.height-nh*k)/2,w:nw*k,h:nh*k}}
+let hTok=0;
+async function loadHi(){const p=photo();if(!p)return;const v=$('view').getBoundingClientRect(),w=Math.min(p.width,Math.round(v.width*dpr()),2048),h=Math.min(p.height,Math.round(v.height*dpr()),2048);
+  const x=clamp(Math.round(L.cx*p.width-w/2),0,p.width-w),y=clamp(Math.round(L.cy*p.height-h/2),0,p.height-h);L.cx=(x+w/2)/p.width;L.cy=(y+h/2)/p.height;
+  const tok=++hTok;$('workMsg').textContent='';const r=await fetch(`/api/crop.jpg?${aq()}&x=${x}&y=${y}&w=${w}&h=${h}&which=${which}`).catch(()=>null);if(tok!==hTok||!r||!r.ok||zoom!=='1')return;
+  const hi=$('hi'),u=URL.createObjectURL(await r.blob());await new Promise(ok=>{hi.onload=ok;hi.src=u});if(tok!==hTok)return;
+  hi.style.width=w/dpr()+'px';hi.style.height=h/dpr()+'px';hi.style.left=(v.width-w/dpr())/2+'px';hi.style.top=(v.height-h/dpr())/2+'px';hi.style.transform='';hi.hidden=false;$('pic').style.visibility='hidden'}
+$('view').addEventListener('dblclick',e=>{if(!photo()||!$('crop').hidden)return;if(zoom==='1'){setZoom('fit');return}const r=picRect();setZoom('1',clamp((e.clientX-r.x)/r.w,0,1),clamp((e.clientY-r.y)/r.h,0,1))});
+{let d=null;$('view').addEventListener('pointerdown',e=>{if(zoom!=='1'||!$('crop').hidden)return;d={x:e.clientX,y:e.clientY};$('view').setPointerCapture(e.pointerId);$('view').classList.add('grab')});
+ $('view').addEventListener('pointermove',e=>{if(!d)return;$('hi').style.transform=`translate(${e.clientX-d.x}px,${e.clientY-d.y}px)`});
+ $('view').addEventListener('pointerup',e=>{if(!d)return;const p=photo();L.cx-=(e.clientX-d.x)*dpr()/p.width;L.cy-=(e.clientY-d.y)*dpr()/p.height;d=null;$('view').classList.remove('grab');loadHi()})}
+addEventListener('resize',()=>{if(zoom==='1')loadHi();if(!$('crop').hidden)layoutCrop()});
+
+// ---- frame: auto frame, turns, mirror, and the crop and straighten editor
+function geoText(){const g=phys;if(!g)return'';const parts=[];if(g.turns)parts.push(`turned ${g.turns*90}°`);if(g.mirror)parts.push('mirrored');if(Math.abs(g.angle||0)>.001)parts.push(`straightened ${(+g.angle).toFixed(1)}°`);
+  if(g.crop){const c=g.crop;parts.push(`cropped to ${Math.round((c[2]-c[0])*100)} × ${Math.round((c[3]-c[1])*100)} %`)}return parts.join(' · ')}
+function paintFrame(){if(!phys)return;[...$('frameSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.v===phys.frame));$('frameV').textContent=phys.frame==='auto'?'picture found':'whole scan';
+  const t=geoText();$('geoNote').textContent=(t?t[0].toUpperCase()+t.slice(1)+'. ':'')+'Colour, contrast and the meter are measured on the picture you keep, so a tight crop gives the cleanest read.';
+  const ok=!!photo()&&!S.busy;['rotL','rotR','mir','cropBtn'].forEach(i=>$(i).disabled=!ok);[...$('frameSeg').children].forEach(b=>b.disabled=!ok)}
+function commit(p){if(!photo()||S.busy)return;phys=p;what='physics';post('/api/physics',phys);S.busy=true;showBusy();paintFrame()}
+// crop fractions follow the picture when it turns or flips (a quarter turn left maps (x, y) to (y, 1 - x))
+const turnBox=(c,dir)=>!c?null:dir>0?[c[1],1-c[2],c[3],1-c[0]]:[1-c[3],c[0],1-c[1],c[2]];
+const mirBox=(c,turns)=>!c?null:turns%2===0?[1-c[2],c[1],1-c[0],c[3]]:[c[0],1-c[3],c[2],1-c[1]];
+$('rotL').onclick=()=>commit({...phys,turns:(phys.turns+1)%4,crop:turnBox(phys.crop,1)});
+$('rotR').onclick=()=>commit({...phys,turns:(phys.turns+3)%4,crop:turnBox(phys.crop,-1)});
+$('mir').onclick=()=>commit({...phys,mirror:!phys.mirror,angle:-(phys.angle||0),crop:mirBox(phys.crop,phys.turns)});
+[...$('frameSeg').children].forEach(b=>b.onclick=()=>{if(phys.frame!==b.dataset.v)commit({...phys,frame:b.dataset.v,angle:0,crop:null})});
+$('geoReset').onclick=()=>commit({...phys,frame:'auto',turns:0,mirror:false,angle:0,crop:null});
+
+const C={box:[0,0,1,1],angle:0,aspect:'free',land:true,nw:1,nh:1};
+const ASPECTS=[['free','Free',0],['orig','Original',-1],['3:2','3:2',1.5],['4:3','4:3',4/3],['1:1','1:1',1],['16:9','16:9',16/9],['5:4','5:4',1.25]];
+ASPECTS.forEach(([id,l])=>{const b=el('button','',l);b.dataset.v=id;b.onclick=()=>setAspect(id,true);$('aspect').append(b)});
+const swap=el('button','','⇄');swap.title='Turn the shape (landscape or portrait)';swap.onclick=()=>{C.land=!C.land;setAspect(C.aspect,true)};$('aspect').append(swap);
+function ratio(){const a=ASPECTS.find(x=>x[0]===C.aspect);if(!a||!a[2])return 0;let r=a[2]<0?C.nw/C.nh:a[2];if(a[2]>0&&!C.land)r=1/r;return r}
+function setAspect(id,fit){C.aspect=id;[...$('aspect').children].forEach(b=>b.classList.toggle('on',b.dataset.v===id));const r=ratio();
+  if(fit&&r){const rf=r*C.nh/C.nw,b=C.box,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;let w=b[2]-b[0],h=w/rf;if(h>b[3]-b[1]){h=b[3]-b[1];w=h*rf}
+    if(w>1){w=1;h=w/rf}if(h>1){h=1;w=h*rf}const x0=clamp(cx-w/2,0,1-w),y0=clamp(cy-h/2,0,1-h);C.box=[x0,y0,x0+w,y0+h]}layoutCrop()}
+$('ang').min=-15;$('ang').max=15;
+$('ang').oninput=()=>{C.angle=+$('ang').value;$('angV').textContent=C.angle.toFixed(1)+'°';$('cbox').classList.add('fine');layoutCrop()};
+$('ang').onchange=()=>{$('cbox').classList.remove('fine');loadCropImg()};
+$('ang').ondblclick=()=>{$('ang').value=0;$('ang').oninput();$('ang').onchange()};
+let cTok=0,cShown=0;
+async function loadCropImg(){const tok=++cTok,a=C.angle;const r=await fetch(`/api/rev/frame.jpg?mirror=${phys.mirror?1:0}&turns=${phys.turns}&angle=${a.toFixed(2)}&g=${gen}`).catch(()=>null);if(tok!==cTok||!r||!r.ok)return;
+  const im=$('cimg'),u=URL.createObjectURL(await r.blob());await new Promise(ok=>{im.onload=ok;im.src=u});if(tok!==cTok)return;C.nw=im.naturalWidth;C.nh=im.naturalHeight;cShown=a;im.style.visibility='';layoutCrop()}
+function cropArea(){const v=$('view').getBoundingClientRect(),pad=20,bot=56,k=Math.min((v.width-2*pad)/C.nw,(v.height-pad-bot)/C.nh);return{x:(v.width-C.nw*k)/2,y:pad+(v.height-pad-bot-C.nh*k)/2,w:C.nw*k,h:C.nh*k}}
+function layoutCrop(){const a=cropArea(),im=$('cimg');im.style.left=a.x+'px';im.style.top=a.y+'px';im.style.width=a.w+'px';im.style.height=a.h+'px';im.style.transform=`rotate(${-(C.angle-cShown)}deg)`;
+  const b=C.box,bx=$('cbox');bx.style.left=a.x+b[0]*a.w+'px';bx.style.top=a.y+b[1]*a.h+'px';bx.style.width=(b[2]-b[0])*a.w+'px';bx.style.height=(b[3]-b[1])*a.h+'px';
+  const p=photo(),fw=p?p.framed_width:C.nw,fh=p?p.framed_height:C.nh,tw=phys&&phys.turns%2?fh:fw,th=phys&&phys.turns%2?fw:fh;$('csize').textContent=`${Math.round((b[2]-b[0])*tw)} × ${Math.round((b[3]-b[1])*th)} px`}
+function openCrop(){if(!photo()||S.busy)return;setZoom('fit');C.box=phys.crop?[...phys.crop]:[0,0,1,1];C.angle=+(phys.angle||0);cShown=C.angle;$('ang').value=C.angle;$('angV').textContent=C.angle.toFixed(1)+'°';
+  const p=photo(),o=phys.turns%2;if(p){C.nw=o?p.framed_height:p.framed_width;C.nh=o?p.framed_width:p.framed_height}$('cimg').style.visibility='hidden';  // right shape at once; the picture shows when it arrives
+  C.land=true;$('crop').hidden=false;$('cropPanel').hidden=false;$('adjPanel').hidden=true;setAspect('free',false);loadCropImg()}
+function closeCrop(){$('crop').hidden=true;$('cropPanel').hidden=true;$('adjPanel').hidden=false;cTok++}
+function applyCrop(){const b=C.box.map(v=>+v.toFixed(5)),full=b[0]<=1e-4&&b[1]<=1e-4&&b[2]>=1-1e-4&&b[3]>=1-1e-4;closeCrop();
+  const np={...phys,angle:+C.angle.toFixed(2),crop:full?null:b};if(JSON.stringify(np)!==JSON.stringify(phys))commit(np)}
+$('cropBtn').onclick=openCrop;$('cCancel').onclick=closeCrop;$('cApply').onclick=applyCrop;$('cFull').onclick=()=>{C.box=[0,0,1,1];setAspect(C.aspect,true)};
+{let d=null;const MIN=.03;
+ $('cbox').addEventListener('pointerdown',e=>{e.preventDefault();d={h:e.target.dataset.h||'m',x:e.clientX,y:e.clientY,b:[...C.box]};$('cbox').setPointerCapture(e.pointerId)});
+ $('cbox').addEventListener('pointermove',e=>{if(!d)return;const a=cropArea(),dx=(e.clientX-d.x)/a.w,dy=(e.clientY-d.y)/a.h;let[x0,y0,x1,y1]=d.b;const h=d.h;
+  if(h==='m'){const w=x1-x0,hh=y1-y0;x0=clamp(x0+dx,0,1-w);y0=clamp(y0+dy,0,1-hh);x1=x0+w;y1=y0+hh}
+  else{if(h.includes('w'))x0=clamp(x0+dx,0,x1-MIN);if(h.includes('e'))x1=clamp(x1+dx,x0+MIN,1);if(h.includes('n'))y0=clamp(y0+dy,0,y1-MIN);if(h.includes('s'))y1=clamp(y1+dy,y0+MIN,1);
+   const r=ratio();if(r){const rf=r*C.nh/C.nw;
+    if(h==='n'||h==='s'){const w=(y1-y0)*rf,cx=(x0+x1)/2;x0=cx-w/2;x1=cx+w/2}
+    else if(h==='e'||h==='w'){const hh=(x1-x0)/rf,cy=(y0+y1)/2;y0=cy-hh/2;y1=cy+hh/2}
+    else{const w=x1-x0,hh=w/rf;if(h.includes('n'))y0=y1-hh;else y1=y0+hh}
+    // keep inside the picture, shrinking about the fixed side
+    let w=x1-x0,hh=y1-y0,k=Math.min(1,w>0?(h.includes('w')?x1:1-x0)/w:1,hh>0?(h.includes('n')?y1:1-y0)/hh:1);
+    if(h==='n'||h==='s'||h==='e'||h==='w'){const cx=(x0+x1)/2,cy=(y0+y1)/2;k=Math.min(1,2*Math.min(cx,1-cx)/w,2*Math.min(cy,1-cy)/hh,(h==='n'?y1:h==='s'?1-y0:1)/hh,(h==='w'?x1:h==='e'?1-x0:1)/w)}
+    if(k<1){w*=k;hh*=k;if(h==='n'||h==='s'){const cx=(x0+x1)/2;x0=cx-w/2;x1=cx+w/2;if(h==='n')y0=y1-hh;else y1=y0+hh}
+     else if(h==='e'||h==='w'){const cy=(y0+y1)/2;y0=cy-hh/2;y1=cy+hh/2;if(h==='w')x0=x1-w;else x1=x0+w}
+     else{if(h.includes('w'))x0=x1-w;else x1=x0+w;if(h.includes('n'))y0=y1-hh;else y1=y0+hh}}}}
+  C.box=[clamp(x0,0,1),clamp(y0,0,1),clamp(x1,0,1),clamp(y1,0,1)];layoutCrop()});
+ $('cbox').addEventListener('pointerup',()=>{d=null});
+ $('cbox').addEventListener('dblclick',e=>{e.stopPropagation();applyCrop()})}
+
+// ---- film
+function buildStatic(){const r=rev();$('kind').innerHTML='';['auto',...r.kinds].forEach(k=>{const o=el('option','',KIND_NAMES[k]||k);o.value=k;$('kind').append(o)});
+  $('formats').innerHTML='';r.formats.forEach(f=>{const b=el('button',f.id===fmt?'on':'',`<i></i><span><b>${f.name}</b><small>${f.detail}</small></span>`);b.setAttribute('role','radio');b.onclick=()=>{fmt=f.id;[...$('formats').children].forEach(x=>x.classList.toggle('on',x===b))};$('formats').append(b)});
+  $('ang').min=-r.angle_max;$('ang').max=r.angle_max}
+function paintFilm(){const r=rev(),p=photo();if(!r||!phys)return;$('kind').value=phys.kind;const f=$('film');f.innerHTML='';
+  if(p&&phys.film==='auto')autoFilm=p.film_name;  // what auto chose for this roll (the cinema-in-C-41 test can override the likeliest film)
+  const ao=el('option','',p&&p.film_auto?`Auto · ${autoFilm||(r.films.find(x=>x.id===p.film_auto)||{name:p.film_auto}).name}`:'Auto (from the roll)');ao.value='auto';f.append(ao);
+  r.films.forEach(x=>{const o=el('option','',x.name);o.value=x.id;f.append(o)});f.value=phys.film;
+  let n='Auto reads the roll: the film base colour and the grey line of every frame.';
+  if(p){const t=p.film_top||[];n=`Using ${p.film_name}${phys.film==='auto'?' (auto)':' (your choice)'}.`;
+    if(p.cinema_xpro)n+=' The roll reads as cinema film developed in C-41: its own dye matrix is used.';
+    else if(t.length>1&&t[0].p-t[1].p<.1)n+=` Close call between ${t[0].name} (${Math.round(t[0].p*100)} %) and ${t[1].name} (${Math.round(t[1].p*100)} %): pick the one you shot if you know it.`;
+    else if(t.length)n+=` ${t[0].name} fits the roll at ${Math.round(t[0].p*100)} %.`}
+  $('filmNote').textContent=n;$('filmNote').classList.toggle('warn',!!(p&&(p.film_top||[]).length>1&&p.film_top[0].p-p.film_top[1].p<.1&&phys.film==='auto'));
+  $('kind').disabled=$('film').disabled=!p||S.busy}
+$('kind').onchange=()=>commit({...phys,kind:$('kind').value});
+$('film').onchange=()=>commit({...phys,film:$('film').value});
+
+// ---- export
+$('export').onclick=()=>{if(!photo()||S.busy)return;what='export';post('/api/export',{adjust:{...adj,view:'positive'},format:fmt});S.busy=true;showBusy()};
+
+// ---- files: the scan's own roll first
+async function buildStrip(){const files=await (await fetch('/api/files'+(curPath?'?near='+encodeURIComponent(curPath):''))).json();const reel=$('reel');reel.innerHTML='';let g=null;
+  files.forEach(f=>{if(f.group!==g){g=f.group;reel.append(el('div','gap',g))}
+    const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB';d.dataset.path=f.path;d.onclick=()=>openPath(f.path);reel.append(d)});mark(curPath)}
+function mark(p){document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path===p))}
+function openPath(p){if(S.busy||p===curPath&&photo())return;const sameRoll=curPath&&p.replace(/[^\\/]*$/,'')===curPath.replace(/[^\\/]*$/,'');
+  // the next frame of the same roll keeps the roll's settings (type, film, auto frame, turn, mirror); crop and straighten are per frame
+  const base=rev().physics,ph=sameRoll&&phys?{...phys,angle:0,crop:null}:{...base};const newRoll=!sameRoll;if(newRoll)autoFilm=null;curPath=p;what='open';closeCrop();setZoom('fit');
+  post('/api/open',{path:p,physics:ph,purge:newRoll});S.busy=true;mark(p);showBusy();if(newRoll)buildStrip()}
+$('browse').onclick=()=>post('/api/browse').then(r=>r.json()).then(r=>{if(r.path)openPath(r.path)});
+const st=$('stage');['dragenter','dragover'].forEach(n=>st.addEventListener(n,e=>{e.preventDefault();$('app').classList.add('drag')}));st.addEventListener('dragleave',e=>{if(e.target===st)$('app').classList.remove('drag')});
+st.addEventListener('drop',async e=>{e.preventDefault();$('app').classList.remove('drag');const f=e.dataTransfer.files[0];if(!f||S.busy)return;what='open';S.busy=true;showBusy();const r=await (await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();if(r.path){curPath=r.path;buildStrip()}});
+
+// ---- state
+function showBusy(){$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('export').disabled=true;paintFrame()}
+function renderInput(){const p=photo();if(!p){if(S.file&&S.busy)$('inputInfo').innerHTML=`<p class="note">${esc(S.file)}</p>`;return}
+  const rows=[['Scan',p.file],['Camera',[p.make,p.model].filter(Boolean).join(' ')||'unknown'],['Picture',`${p.width} × ${p.height} px`],['Film type',(KIND_NAMES[p.kind]||p.kind||'').replace(/ \(.*/,'')+(p.kind_source==='roll'?' · auto':'')],['Film',p.film_name],['Roll',p.frames?p.frames+' frames read':'—']];
+  if(p.dust&&p.dust.pixels_pct!=null)rows.push(['Dust repaired',(+p.dust.pixels_pct).toFixed(2)+' % of pixels']);
+  $('inputInfo').innerHTML=`<dl class="facts">${rows.map(([a,b])=>`<dt>${a}</dt><dd title="${esc(b)}">${esc(b)}</dd>`).join('')}</dl>`}
+async function tick(){
+  try{const n=await (await fetch('/api/state')).json();S=n;const mine='reversalforge';
+    if(n.ready&&n.module!==mine&&!modPosted){modPosted=true;post('/api/module',{id:mine})}
+    if(!built&&n.module===mine&&n.rev&&!n.busy){built=true;buildStatic();buildStrip()}
+    $('devLamp').className='lamp '+(S.error?'err':S.ready&&built?'ok':'run');
+    if(!built){$('devName').textContent=n.ready?'loading ReversalForge':'starting';$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('workMsg').textContent=n.ready?(n.message||'Loading ReversalForge'):'Warming up the engines';$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s';
+      if(n.error){$('toast').hidden=false;$('toast').textContent=n.error}setTimeout(tick,400);return}
+    $('devName').textContent='CPU';
+    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s'+(what==='open'?' · a new roll is read once, about a minute':'')}
+    else{$('work').hidden=true;busyStart=0}
+    $('toast').hidden=!S.error;$('toast').textContent=S.error||'';
+    if(S.error&&!photo()&&!S.busy){$('pic').hidden=true;$('empty').hidden=false;$('emptyT').textContent='This scan could not be turned positive';$('emptyP').textContent='Pick another frame from the strip below, or drop one here'}
+    if(!S.busy&&photo()&&S.generation!==gen){gen=S.generation;phys={...S.physics};if(!curPath&&photo().path){curPath=photo().path;buildStrip()}$('emptyT').textContent='Drop a film scan on the stage';requestView();if(zoom==='1')loadHi()}
+    renderInput();
+    if(!S.busy){paintFrame();paintFilm();$('export').disabled=!photo();
+      const ex=(S.exports||[]).filter(e=>e.module==='reversalforge');
+      $('done').innerHTML=ex.length?`Exported:<ul>${ex.slice(0,6).map(e=>`<li><b>${esc(e.file)}</b><br>${(e.bytes/1e6).toFixed(1)} MB · ${e.shape[1]} × ${e.shape[0]} · ${e.seconds} s</li>`).join('')}</ul><a href="#" class="link" id="rev">Open output folder</a>`:'';
+      if(ex.length)$('rev').onclick=x=>{x.preventDefault();post('/api/reveal')}}
+  }catch(e){$('devName').textContent='server stopped';$('devLamp').className='lamp err'}
+  setTimeout(tick,S.busy||!S.ready||!built?400:1200)}
+tick();
+</script>
+</body>
+</html>

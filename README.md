@@ -17,7 +17,7 @@
 | **ChromeForge** | Slide film emulation: Kodachrome (K-14) and nine E-6 films, from the makers' data sheets | Available |
 | **NegaForge** | Negative film emulation: 16 negative films printed on 6 RA-4 papers or 2 cine print films, with print exposure and printer lights | Available |
 | **CineForge** | Automatic cinematic grading: analyses the scene, offers looks with one recommended, renders the chosen look at full size | Available |
-| **ReversalForge** | Scanned film to colour: camera scans of colour negative, black-and-white and slide film. A three-channel engine reads the whole roll and sets itself from it (film kind, grey balance, uneven light, film base) | Engine on the command line ([how](src/reversalforge/README.md)); app page coming |
+| **ReversalForge** | Scanned film to colour: camera scans of colour negative, black-and-white and slide film. A three-channel engine reads the whole roll and sets itself from it (film kind, grey balance, uneven light, film base) | In the app, with crop, turn and straighten; also on the command line ([how](src/reversalforge/README.md)) |
 
 ## Built with phone photographers in mind
 
