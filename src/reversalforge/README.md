@@ -9,7 +9,9 @@ set per film or per frame by hand. No AI and no learned or fitted look anywhere 
 
 Command line, a whole roll:
 
-    env\cf\python.exe src\reversalforge\rstudio.py <scan folder or files> <out folder> [--kind auto|colour_negative|clear_negative|bw_negative|slide] [--format jpeg|jxl|tiff] [--mirror] [--turns 0-3]
+    env\cf\python.exe src\reversalforge\rstudio.py <scan folder or files> <out folder> [--kind auto|colour_negative|clear_negative|bw_negative|slide] [--format jpeg|jxl|tiff] [--mirror] [--turns 0-3] [--frame auto|off] [--angle deg] [--crop x0,y0,x1,y1]
+
+In the app (page `/reversalforge`): open a scan, then turn, mirror, straighten (up to 15 degrees) and crop it by hand; Auto frame (on by default) finds the picture box and levels a small skew first, and can be turned off. The crop and turn are applied to the framed scan before the per-frame stage, so the frame model, meter and contrast are measured on the picture you keep; a 1:1 view of any part of the frame gives the same pixels as the export.
 
 A roll scanned with a few frames of the bare light (no film) and one frame of blank film (unexposed, processed) gives the best
 result: the uneven light and the film base are then measured per position. Without them the light and base are read from the
@@ -20,7 +22,7 @@ sprocket holes and the rebate.
 | Stage | File | What it does | Provenance |
 |---|---|---|---|
 | 1 Input | `scan.py` `read_raw`, `rstudio.py` | camera-native linear RGB, no white balance or matrix (the camera is a densitometer); PMRID raw denoise at full strength, then a share of the scan's own luma texture given back (denoise max 0, high 0.25 default, medium 0.5, low 0.85, off) | shares `assumption`; PMRID cannot tell grain from sensor noise |
-| 1 Frame | `frame.py` | the picture box from the sprocket holes (`film_box`) or the frame edges (`frame_box`); the holder's soft edge trimmed (`trim_edges`, at most 1.3 % a side); mirror and quarter turns | thresholds `assumption` |
+| 1 Frame | `frame.py` | the picture box from the sprocket holes (`film_box`) or the frame edges (`frame_box`); the holder's soft edge trimmed (`trim_edges`, at most 1.3 % a side); then the user's geometry: mirror, quarter turns, straighten (rotation about the centre, edges replicated) and crop as fractions of the turned picture (`--frame off` skips the automatic box and levelling) | thresholds `assumption` |
 | 2 Scan | `scan.py` | light from the bare-light frames or the sprocket holes, its unevenness as a smooth field; base from the blank-film frame or the rebate; scan density D = -log10(scan / (light x base x field)), so the film base is 0 | measured; field shape `assumption` |
 | 2 Dust | `dust.py` | dust, hair and scratches found on the scan densities (morphological top-hat, dust's channel shares, picture lines rejected), filled by normalised convolution plus matched grain; only masked pixels change; mask exported | classical, thresholds `assumption` |
 | 3 Roll | `adapt.py`, `film_id.py` | the roll read once from small cached scans (900 px): film kind, film identity, grey points, joint grey line under the frames' light, sunlit white (below) | see below |

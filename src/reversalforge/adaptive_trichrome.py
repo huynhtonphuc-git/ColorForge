@@ -77,14 +77,6 @@ def _expectile_fit(z, B, tau=TAU, iters=40, ridge=RIDGE, wt=None):
     return c
 
 
-def _cap_field(cap, h, w):
-    """Tile-floor cap (min over each tile's neighbours) as a smooth field: the veil can never exceed what the
-    darkest nearby pixels show."""
-    f = cv2.resize(cap.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
-    s = 0.5 * max(h, w) / max(cap.shape[:2])
-    return cv2.GaussianBlur(f, (0, 0), s)
-
-
 def estimate_veil(H, tiles=TILES, pct=TILE_PCT, order=2):
     """V (h, w, 3) >= 0, smooth: the lower envelope of each channel of exposure H. -> V, info."""
     h, w = H.shape[:2]
@@ -123,12 +115,46 @@ def estimate_veil(H, tiles=TILES, pct=TILE_PCT, order=2):
                    veil_range=np.round(Vt.reshape(-1, 3).max(0) - Vt.reshape(-1, 3).min(0), 4).tolist(), coef=coef, order=order)
 
 
-def veil_field(info, shape):
-    """The fitted veil at any resolution (same surface)."""
+def _region_grid(shape, region):
+    """Full-frame normalised coordinates (-1..1) of a (h, w) array that is rows y0..y1, cols x0..x1 of a frame of
+    size (Hf, Wf): region = (y0, y1, x0, x1, Hf, Wf); None = the array is the whole frame."""
     h, w = shape[:2]
-    Bf = _basis(h, w, info["order"])
-    V = np.stack([np.maximum(Bf @ c, 0.0) for c in info["coef"]], -1).astype(np.float32)
-    return np.minimum(V, np.maximum(_cap_field(info["cap"], h, w), 0))
+    if region is None:
+        y0, x0, Hf, Wf = 0, 0, h, w
+    else:
+        y0, _, x0, _, Hf, Wf = region
+    y = (y0 + np.arange(h, dtype=np.float64)) / max(Hf - 1, 1) * 2 - 1
+    x = (x0 + np.arange(w, dtype=np.float64)) / max(Wf - 1, 1) * 2 - 1
+    return y, x
+
+
+def _smooth_field(tiles_img, shape, region=None):
+    """A tile grid (ty, tx, 3) as a smooth full-frame field (linear up, Gaussian of half a tile), sampled on the array's
+    pixels. Whole frame: built at its size. Region: built on the whole frame at <= 1024 px, then sampled at the
+    region's own pixels, so a crop sees the same field the export does."""
+    h, w = shape[:2]
+    if region is None:
+        f = cv2.resize(tiles_img.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+        return cv2.GaussianBlur(f, (0, 0), 0.5 * max(h, w) / max(tiles_img.shape[:2]))
+    y0, _, x0, _, Hf, Wf = region
+    k = min(1.0, 1024.0 / max(Hf, Wf))
+    hs, ws = max(1, int(round(Hf * k))), max(1, int(round(Wf * k)))
+    f = _smooth_field(tiles_img, (hs, ws))
+    mx = ((x0 + np.arange(w, dtype=np.float32) + 0.5) * (ws / Wf) - 0.5).astype(np.float32)
+    my = ((y0 + np.arange(h, dtype=np.float32) + 0.5) * (hs / Hf) - 0.5).astype(np.float32)
+    MX, MY = np.meshgrid(mx, my)
+    return cv2.remap(f, MX, MY, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def veil_field(info, shape, region=None):
+    """The fitted veil at any resolution (same surface); region: see _region_grid (a crop of the frame)."""
+    y, x = _region_grid(shape, region)
+    o = info["order"]
+    X, Y = x[None, :], y[:, None]
+    cols = [np.polynomial.legendre.legval(X, [0] * i + [1]) * np.polynomial.legendre.legval(Y, [0] * j + [1])
+            for i in range(o + 1) for j in range(o + 1 - i)]
+    V = np.stack([np.maximum(sum(cc * b for cc, b in zip(c, cols)), 0.0) for c in info["coef"]], -1).astype(np.float32)
+    return np.minimum(V, np.maximum(_smooth_field(info["cap"], shape, region), 0))
 
 
 # ---------------------------------------------------------------------------------------------------------------- light
@@ -201,6 +227,8 @@ def neutral_ridge(S):
         S = cv2.resize(S.astype(np.float32), (int(S.shape[1] * f), int(S.shape[0] * f)), interpolation=cv2.INTER_AREA)
     x = S.reshape(-1, 3)
     x = x[x.min(-1) > 1e-4]
+    if len(x) < 300:   # nothing with all three layers exposed (blank, light or fully saturated frame): no grey to find
+        return dict(L=[-6.0, 0.0], grey=[[0.0, 0.0], [0.0, 0.0]], conf=[0.0, 0.0], cast=[0.0, 0.0], cast_w=0.0, n=int(len(x)))
     L = np.log10(x @ TC.LUM)
     u = np.log10(x[:, 0] / x[:, 1])
     v = np.log10(x[:, 2] / x[:, 1])
@@ -303,38 +331,62 @@ def _self_guided(p, r, eps):
     return _box(a, r) * p + _box(b, r)
 
 
-def chroma_denoise(S, px_per_um, r_um=CHROMA_R_UM, k=CHROMA_K):
-    """Edge-preserving colour noise removal on log chromaticity; luminance untouched. -> S', info."""
+def chroma_levels(S):
+    """The frame's luminance levels the colour filter works from (10th and 50th percentile), measured once on the
+    preview and passed to every later call, so a crop is filtered as the same pixels are in the export."""
+    Ys = S @ TC.LUM
+    return dict(y10=float(np.percentile(Ys, 10)), y50=float(np.percentile(np.maximum(Ys, 1e-5), 50)))
+
+
+def _chroma_planes(S, e):
+    lg = np.log10(np.maximum(S + e, 0.05 * e))
+    return lg, (lg[..., 0] - lg[..., 1]).astype(np.float32), (lg[..., 2] - lg[..., 1]).astype(np.float32)
+
+
+def chroma_noise(S, px_per_um, r_um=CHROMA_R_UM, levels=None):
+    """The colour filter's noise levels measured on S: the log offset e (>= 3 x shadow grain) and the chroma noise of
+    each plane. Measured once at full size (rstudio: a fixed central window) and passed to every later call, so a crop
+    is filtered with the same strength as the export. -> dict(e, n=[n_u, n_v])."""
     r = max(1, int(round(r_um * px_per_um)))
     Ys = S @ TC.LUM
     Y = np.maximum(Ys, 1e-5)
+    lv = chroma_levels(S) if levels is None else levels
     # offset above the shadow grain: S + e stays positive without a clip (a clip at 0 biases each channel by its own
     # grain -> coloured blacks), and log(S + e) is near linear there, so averaging it is unbiased
-    dk = Ys < np.percentile(Ys, 10)
+    dk = Ys < lv["y10"]
+    if dk.sum() < 100:                                   # a window with no deep shadow: its darkest tenth
+        dk = Ys <= np.percentile(Ys, 10)
     sig = max(1.4826 * float(np.median(np.abs((S[..., c] - cv2.GaussianBlur(S[..., c], (0, 0), 1.0))[dk]))) for c in range(3))
-    e = np.float32(max(CHROMA_FLOOR * np.median(Y), CHROMA_GRAIN_K * sig))
-    lg = np.log10(np.maximum(S + e, 0.05 * e))
-    cu = lg[..., 0] - lg[..., 1]
-    cv = lg[..., 2] - lg[..., 1]
-    # noise of each chroma plane: median absolute deviation from a 1 px blur, in the well exposed half
-    sel = Y > np.percentile(Y, 50)
-    out = []
-    nz = []
+    e = max(CHROMA_FLOOR * lv["y50"], CHROMA_GRAIN_K * sig, 1e-6)   # 1e-6: a black frame still has a log
+    _, cu, cv = _chroma_planes(S, np.float32(e))
+    # noise of each chroma plane: median absolute deviation from an r px blur, in the flat, well exposed half
+    sel = Y > lv["y50"]
+    if sel.sum() < 100:                                  # flat frame (blank, black): every pixel counts
+        sel = np.ones_like(sel)
     gy = cv2.GaussianBlur(np.log10(Y).astype(np.float32), (0, 0), 1.0)
     grad = np.hypot(cv2.Sobel(gy, cv2.CV_32F, 1, 0), cv2.Sobel(gy, cv2.CV_32F, 0, 1))
-    sel = sel & (grad < np.percentile(grad[sel], 50))   # flat, well exposed: residual there is grain, not detail
-    for p in (cu, cv):
-        p = p.astype(np.float32)
-        d = p - cv2.GaussianBlur(p, (0, 0), float(r))
-        n = 1.4826 * float(np.median(np.abs(d[sel])))
-        nz.append(n)
-        # darker pixels carry more chroma noise (fewer photons, thinner film): eps grows as 1/Y
-        q = _self_guided(p.astype(np.float32), r, np.float32((k * n) ** 2))
-        out.append(q)
-    w = np.clip(np.log10(Y / np.percentile(Y, 50)) + 1.0, 0, 1)[..., None]  # in deep shadow lean on a wider filter
+    sel = sel & (grad <= np.percentile(grad[sel], 50))  # residual there is grain, not detail
+    n = [1.4826 * float(np.median(np.abs((p - cv2.GaussianBlur(p, (0, 0), float(r)))[sel]))) for p in (cu, cv)]
+    return dict(e=float(e), n=n)
+
+
+def chroma_denoise(S, px_per_um, r_um=CHROMA_R_UM, k=CHROMA_K, levels=None, noise=None):
+    """Edge-preserving colour noise removal on log chromaticity; luminance untouched. levels: chroma_levels of the
+    whole frame; noise: chroma_noise of the whole frame (defaults: measured on S). -> S', info."""
+    r = max(1, int(round(r_um * px_per_um)))
+    Ys = S @ TC.LUM
+    Y = np.maximum(Ys, 1e-5)
+    lv = chroma_levels(S) if levels is None else levels
+    nm = chroma_noise(S, px_per_um, r_um, lv) if noise is None else noise
+    e = np.float32(nm["e"])
+    nz = nm["n"]
+    lg, cu, cv = _chroma_planes(S, e)
+    # darker pixels carry more chroma noise (fewer photons, thinner film): eps grows as 1/Y
+    out = [_self_guided(p, r, np.float32(max((k * n) ** 2, 1e-8))) for p, n in zip((cu, cv), nz)]   # floor: a flat frame has no noise
+    w = np.clip(np.log10(Y / lv["y50"]) + 1.0, 0, 1)[..., None]  # in deep shadow lean on a wider filter
     if r > 0:
         r2 = 2 * r
-        out2 = [_self_guided(p.astype(np.float32), r2, np.float32((1.5 * k * n) ** 2)) for p, n in zip((cu, cv), nz)]
+        out2 = [_self_guided(p.astype(np.float32), r2, np.float32(max((1.5 * k * n) ** 2, 1e-8))) for p, n in zip((cu, cv), nz)]
         out = [w[..., 0] * a + (1 - w[..., 0]) * b for a, b in zip(out, out2)]
     g = lg[..., 1]
     # rebuild with the same luminance: solve log G so that Y is kept
@@ -380,7 +432,7 @@ def contrast_range(S, black_pct=None):
     black_pct = BLACK_PCT if black_pct is None else black_pct
     Yr = (S @ TC.LUM).astype(np.float32)
     h, w = Yr.shape
-    fl = RANGE_FLOOR * float(np.median(Yr))
+    fl = max(RANGE_FLOOR * float(np.median(Yr)), 1e-6)   # 1e-6: a frame that is half black still has a log
     lY = np.log10(np.maximum(Yr, fl))[h // 10:h - h // 10, w // 10:w - w // 10]
     return float(np.percentile(lY, black_pct)), float(np.percentile(lY, 100 - black_pct)), fl
 
@@ -397,7 +449,7 @@ def print_contrast(p3, px_per_um, S=None, black_pct=None, gains=DETAIL_GAIN, rng
     # mapped linearly onto lightness, so a flat (fogged, leaked) frame gets its contrast back and a full one is kept
     # S (scene linear, before the render) given: the range is read on scene log exposure, as the negative's density is
     Yr = Y if S is None else (S @ TC.LUM).astype(np.float32)
-    fl = RANGE_FLOOR * float(np.median(Yr)) if rng is None else float(rng[2])
+    fl = max(RANGE_FLOOR * float(np.median(Yr)) if rng is None else float(rng[2]), 1e-6)
     lY = np.log10(np.maximum(Yr, fl)).astype(np.float32)
     if rng is None:
         inner = lY[my:h - my, mx:w - mx]
@@ -450,15 +502,12 @@ def _veil_mode(V, mode, excess_med):
     return V
 
 
-def veil_total(info, shape, mode, keep):
+def veil_total(info, shape, mode, keep, region=None):
     """The amount to subtract from H: (1-keep) x veil, by mode. floor: grey part of the smooth veil kept at `keep`,
-    tint of the local black points removed in full."""
-    V = veil_field(info, shape)
+    tint of the local black points removed in full. region: the array is a crop of the frame (see _region_grid)."""
+    V = veil_field(info, shape, region)
     if mode == "floor":
-        h, w = shape[:2]
-        ex = cv2.resize(info["ex"], (w, h), interpolation=cv2.INTER_LINEAR)
-        ex = cv2.GaussianBlur(ex, (0, 0), 0.5 * max(h, w) / max(info["ex"].shape[:2]))
-        return np.float32(1 - keep) * V.min(-1, keepdims=True) + np.maximum(ex, 0)
+        return np.float32(1 - keep) * V.min(-1, keepdims=True) + np.maximum(_smooth_field(info["ex"], shape, region), 0)
     return np.float32(1 - keep) * _veil_mode(V, mode, info["excess_med"])
 
 
@@ -492,9 +541,10 @@ class FrameModel:
         self.tm = TC.meter(S, adaptive=True)
         self.info["meter"] = {k: round(float(v), 4) for k, v in self.tm.items()}
 
-    def scene(self, H):
+    def scene(self, H, region=None):
+        """H: the whole frame at any size, or a crop of it with region = (y0, y1, x0, x1, H_frame, W_frame)."""
         S = H.astype(np.float32)
         if self.veil is not None:
-            S = S - veil_total(self.veil, H.shape, self.veil_mode, self.keep)
+            S = S - veil_total(self.veil, H.shape, self.veil_mode, self.keep, region)
         S = S * self.gain   # signed: clipped once, after the chroma filter
         return apply_ridge(S, self.ridge) if self.ridge is not None else S

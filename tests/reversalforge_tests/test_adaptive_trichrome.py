@@ -37,6 +37,32 @@ def test_pink_veil_is_removed_but_the_red_object_keeps_its_colour():
     assert u0 - 0.1 < u < u0 + 0.3                                                          # the red stays red: not pulled toward grey
 
 
+def test_a_crop_gets_the_same_veil_as_the_full_frame():
+    """The app's 1:1 view renders a crop: the veil fields must sit where they sit in the full frame."""
+    import cv2
+    small = _scene()
+    h, w = 1200, 1800
+    big = np.asarray(cv2.resize(small, (w, h)), np.float32)
+    y, x = np.mgrid[0:h, 0:w] / np.array([h, w])[:, None, None]
+    leak = (np.array([0.03, 0.008, 0.02], np.float32) * np.clip(1.2 - 1.5 * x, 0, 1)[..., None]).astype(np.float32)
+    m = A.FrameModel(small + cv2.resize(leak, small.shape[1::-1], interpolation=cv2.INTER_AREA), AXIS, light=False)
+    full = m.scene(big + leak)
+    for y0, y1, x0, x1 in ((0, 300, 0, 400), (700, 1200, 1100, 1800)):
+        c = m.scene((big + leak)[y0:y1, x0:x1], region=(y0, y1, x0, x1, h, w))
+        assert np.abs(c - full[y0:y1, x0:x1]).max() < 2e-3 * max(1.0, float(full.max()))
+
+
+def test_blank_and_flat_frames_do_not_crash_or_give_nan():
+    """Blank film, a bare-light frame or a burnt-out frame on a roll: finite output, no exception."""
+    z = np.zeros((200, 300), np.float32)
+    half = np.zeros((200, 300, 3), np.float32); half[:, 200:] = 0.4                       # mostly black: median luminance 0
+    for H in (np.zeros((200, 300, 3), np.float32), np.dstack([z + 0.5, z, z]), np.full((200, 300, 3), 3.0, np.float32), half):
+        m = A.FrameModel(H, AXIS)
+        S, _ = A.chroma_denoise(m.scene(H), 300 / 36000)
+        p3, _ = A.print_contrast(T.render(S, m.tm), 300 / 36000, S=S, rng=A.contrast_range(S))
+        assert np.isfinite(p3).all()
+
+
 def test_ridge_acts_by_luminance_only_and_keeps_luminance():
     S = _scene(1); S2 = S * np.array([1.25, 1.0, 0.85], np.float32)      # warm cast on every tone
     info = A.neutral_ridge(S2); out = A.apply_ridge(S2, info)
@@ -70,3 +96,28 @@ def test_no_learned_parts():
     mods = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)} | {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert mods <= {"__future__", "cv2", "numpy", "trichrome"}, mods
     rs = (ROOT / "src" / "reversalforge" / "rstudio.py").read_text(encoding="utf-8"); assert "cinema_flat" not in rs and "ATC." in rs
+
+
+def test_user_geometry_turns_flips_straightens_and_crops():
+    import rstudio
+    a = np.arange(6 * 10, dtype=np.float32).reshape(6, 10)
+    g = rstudio.Studio._geometry
+    assert np.array_equal(g(a, (False, 1, 0.0, None)), np.rot90(a))
+    assert np.array_equal(g(a, (True, 0, 0.0, None)), a[:, ::-1])
+    big = np.random.default_rng(0).random((400, 600)).astype(np.float32)
+    c = g(big, (False, 0, 0.0, (0.25, 0.5, 0.75, 1.0)))
+    assert c.shape == (200, 300) and np.array_equal(c, big[200:400, 150:450])
+    s = g(big, (False, 0, 3.0, None))
+    assert s.shape == big.shape and np.isfinite(s).all() and not np.array_equal(s, big)
+    tiny = g(big, (False, 0, 0.0, (0.5, 0.5, 0.5001, 0.5001)))   # a crop never goes below the smallest side
+    assert min(tiny.shape) >= rstudio.CROP_MIN_PX
+    assert rstudio.Studio._crop_box([0, 0, 1, 1]) is None and rstudio.Studio._crop_box(None) is None
+    assert rstudio.Studio._crop_box([0.8, 0.9, 0.2, 0.1]) == (0.2, 0.1, 0.8, 0.9)
+
+
+def test_chroma_noise_given_equals_measured():
+    S = np.random.default_rng(1).random((300, 400, 3)).astype(np.float32) * 0.5 + 0.05
+    nm = A.chroma_noise(S, 0.1)
+    a, ia = A.chroma_denoise(S, 0.1)
+    b, ib = A.chroma_denoise(S, 0.1, noise=nm)
+    assert np.array_equal(a, b) and ia == ib

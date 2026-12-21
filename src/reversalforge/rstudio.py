@@ -10,7 +10,7 @@
   5 Calibrate grading in log exposure about mid grey (NegaForge grade.py)
   6 Output    full resolution, Display P3, dust mask, record in history.jsonl
 No AI in the colour or tone path."""
-import gc, json, time
+import functools, gc, json, threading, time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -27,13 +27,20 @@ import output
 
 ROOT = Path(__file__).resolve().parents[3]
 PREVIEW_SIDE = 1400
+NOISE_WIN = 1536   # side of the central full-size window the colour-filter noise is measured on (px; assumption)
 DENOISE = dict(max=0.0, high=0.25, medium=0.5, low=0.85, off=1.0, auto=0.25)
 SHARPEN = dict(off=0.0, low=0.3, auto=0.5, high=0.9)
 SHARPEN_UM = frame.SHARPEN_UM
 PHYSICS_DEFAULTS = dict(
     kind="auto", film="auto", denoise="high", sharpen="auto", chroma="auto",
-    dust="auto", light_fix="auto", frame="auto", mirror=False, turns=0,
+    dust="auto", light_fix="auto", frame="auto", mirror=False, turns=0, angle=0.0, crop=None,
 )
+# frame: "auto" finds the picture box (sprocket holes or frame edges) and levels the scan's skew; "off" keeps the whole scan.
+# Then the user's geometry, on top of either: mirror, quarter turns, a fine straighten angle (degrees, + = counter-clockwise)
+# and crop = [x0, y0, x1, y1] as fractions of the turned and straightened picture. Applied before the frame is measured, so
+# colour, contrast and the meter see only the picture kept.
+ANGLE_MAX = 15.0      # straighten range, degrees either way
+CROP_MIN_PX = 64      # smallest crop side, px
 ADJUST_DEFAULTS = dict(print_ev=0.0, red=0.0, green=0.0, blue=0.0, view="positive", **GR.DEFAULTS)
 KINDS = adapt.KINDS
 FORMATS = [
@@ -62,14 +69,27 @@ class Session:
         self.input_key = None
         self.box = None
         self.orient = (False, 0)
+        self.geo = None
+        self.rgb0 = self.Dcam0 = self.mask0 = self.small0 = None
         self.denoise = {}
         self.film = None
         self.tri = None
         self.inversion = {}
 
 
+def _serial(fn):
+    """The app calls the engine from the worker (open, physics, export) and from page requests (view, crop) at once;
+    one frame is rebuilt in place, so its entry points run one at a time."""
+    @functools.wraps(fn)
+    def run(self, *a, **k):
+        with self._lock:
+            return fn(self, *a, **k)
+    return run
+
+
 class Studio:
     def __init__(self, status=lambda **k: None):
+        self._lock = threading.RLock()
         self.status = status
         self.current = None
         self.sessions = OrderedDict()
@@ -82,16 +102,18 @@ class Studio:
             self.dn = RawDenoiser("AUTO")
         return self.dn
 
+    @_serial
     def purge(self):
         self.sessions.clear()
         self.current = None
         gc.collect()
 
+    @_serial
     def open(self, path, physics=None):
         path = str(Path(path).resolve())
         phys = dict(PHYSICS_DEFAULTS, **(physics or {}))
         s = self.sessions.get(path)
-        key = (phys["denoise"], phys["dust"], phys["frame"], phys["light_fix"], tuple(phys.get("crop") or ()))
+        key = (phys["denoise"], phys["dust"], phys["frame"], phys["light_fix"])
         keep = float(DENOISE.get(phys["denoise"], 0.25))
         if s is None or s.input_key != key:
             s = Session(path)
@@ -104,7 +126,7 @@ class Studio:
             H, W = s.Dcam.shape[:2]
             sk = s.cal.get("skew", 0.0)
             level = lambda a: a
-            if 0.1 < abs(sk) < 5:
+            if phys["frame"] == "auto" and 0.1 < abs(sk) < 5:
                 M = cv2.getRotationMatrix2D((W / 2, H / 2), sk, 1.0)
                 level = lambda a: cv2.warpAffine(a, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
                 s.Dcam = level(s.Dcam)
@@ -116,10 +138,6 @@ class Studio:
                 if phys["frame"] == "auto"
                 else (0, H, 0, W)
             )
-            if phys.get("crop"):
-                c = phys["crop"]
-                y0, y1, x0, x1 = s.box
-                s.box = (y0 + c[0], y1 - c[1], x0 + c[2], x1 - c[3])
             if s.cal.get("base_measured") and phys["frame"] == "auto":
                 y0, y1, x0, x1 = s.box
                 c = frame.trim_edges(s.Dcam[y0:y1, x0:x1])
@@ -148,13 +166,19 @@ class Studio:
                 s.dust_rep = dict(specks=0, scratches=0, pixels_pct=0.0, method="off")
 
             s.input_key = key
-            s.orient = (False, 0)
+            s.rgb0, s.Dcam0, s.mask0 = s.rgb, s.Dcam, s.mask   # the framed scan; the user's geometry is cut from it
+            s.small0 = None
+            s.geo = None
             s.seconds["input"] = round(time.time() - t, 1)
-        want = (bool(phys["mirror"]), int(phys["turns"]) % 4)
-        if s.orient != want:
-            for k in ("rgb", "Dcam", "mask"):
-                setattr(s, k, np.ascontiguousarray(frame.orient(frame.orient(getattr(s, k), *s.orient, inverse=True), *want)))
-            s.orient = want
+        phys["angle"] = float(np.clip(float(phys.get("angle") or 0.0), -ANGLE_MAX, ANGLE_MAX))
+        phys["turns"] = int(phys["turns"]) % 4
+        phys["mirror"] = bool(phys["mirror"])
+        phys["crop"] = self._crop_box(phys.get("crop"))
+        want = (phys["mirror"], phys["turns"], round(phys["angle"], 2), phys["crop"])
+        if s.geo != want:
+            s.rgb, s.Dcam, s.mask = (self._geometry(a, want, k == "mask") for k, a in (("rgb", s.rgb0), ("Dcam", s.Dcam0), ("mask", s.mask0)))
+            s.geo = want
+            s.orient = want[:2]
             s.physics = None
         self.sessions[path] = s
         self.sessions.move_to_end(path)
@@ -164,6 +188,56 @@ class Studio:
         if s.physics != phys:
             self.run_physics(s, phys)
         return s
+
+    @staticmethod
+    def _crop_box(c):
+        """User crop as a tuple of fractions (x0, y0, x1, y1), or None for the whole picture."""
+        if not c:
+            return None
+        x0, y0, x1, y1 = (float(np.clip(float(v), 0.0, 1.0)) for v in c)
+        x0, x1 = min(x0, x1), max(x0, x1)
+        y0, y1 = min(y0, y1), max(y0, y1)
+        if x0 <= 1e-4 and y0 <= 1e-4 and x1 >= 1 - 1e-4 and y1 >= 1 - 1e-4:
+            return None
+        return tuple(round(v, 5) for v in (x0, y0, x1, y1))
+
+    @staticmethod
+    def _geometry(a, geo, nearest=False):
+        """Mirror, quarter turns, straighten (same canvas, edges repeated), then crop."""
+        if a is None:
+            return None
+        mirror, turns, angle, crop = geo
+        a = frame.orient(a, mirror, turns)
+        if abs(angle) > 1e-3:
+            h, w = a.shape[:2]
+            M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+            a = cv2.warpAffine(a, M, (w, h), flags=cv2.INTER_NEAREST if nearest else cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        if crop:
+            h, w = a.shape[:2]
+            x0, x1 = int(round(crop[0] * w)), int(round(crop[2] * w))
+            y0, y1 = int(round(crop[1] * h)), int(round(crop[3] * h))
+            x1, y1 = min(w, max(x1, x0 + CROP_MIN_PX)), min(h, max(y1, y0 + CROP_MIN_PX))
+            x0, y0 = max(0, x1 - max(x1 - x0, CROP_MIN_PX)), max(0, y1 - max(y1 - y0, CROP_MIN_PX))
+            a = a[y0:y1, x0:x1]
+        return np.ascontiguousarray(a)
+
+    def frame_view(self, mirror=False, turns=0, angle=0.0, side=1400):
+        """For cropping in the app: the framed scan, turned and straightened but not cropped, as a quick rough positive
+        (each record's density stretched between its 1st and 99th percentile; for framing only, not the colour engine)."""
+        s = self.current
+        if s.small0 is None:
+            H, W = s.Dcam0.shape[:2]
+            k = min(1.0, side / max(H, W))
+            s.small0 = cv2.resize(s.Dcam0, (max(1, int(W * k)), max(1, int(H * k))), interpolation=cv2.INTER_AREA)
+        D = self._geometry(s.small0, (bool(mirror), int(turns) % 4, float(np.clip(angle, -ANGLE_MAX, ANGLE_MAX)), None))
+        h, w = D.shape[:2]
+        c = D[h // 10:h - h // 10, w // 10:w - w // 10].reshape(-1, 3)
+        c = c[np.isfinite(c).all(-1)]
+        lo, hi = (np.percentile(c, 1, axis=0), np.percentile(c, 99, axis=0)) if c.size else (np.zeros(3), np.ones(3))
+        x = np.clip((np.nan_to_num(D) - lo) / np.maximum(hi - lo, 1e-3), 0, 1)
+        if (s.tri or {}).get("kind") == "slide":   # a slide's density falls with scene light; a negative's rises
+            x = 1.0 - x
+        return output.encode_jpeg((x ** 2.2).astype(np.float32), 88, None)
 
     @staticmethod
     def _neutral(Dcam):
@@ -268,13 +342,13 @@ class Studio:
             return TC.separate_nonlinear(D, tr["inv"], tr["lut"], tr["grey"], sep_strength=eff_sep, noise_sigma=tr["noise_sigma"])
         return TC.separate(D, tr["M"], tr["grey"])
 
-    def _trichrome(self, s, D, adj):
+    def _trichrome(self, s, D, adj, region=None):
         tr = s.tri
         kind = tr["kind"]
         pts = np.array([adj.get(k, 0.0) for k in ("red", "green", "blue")], np.float32)
         gain = np.float32(2.0 ** -float(adj.get("print_ev", 0.0))) * (10.0 ** (-0.025 * pts)).astype(np.float32)
         if kind in ("colour_negative", "clear_negative"):
-            return self._adaptive(s, D, adj, gain)
+            return self._adaptive(s, D, adj, gain, region)
         if "tri" not in s.timing:
             q = TC.assess_frame_quality(s.small_D)
             eff_sep = 0.0 if not q["recoverable"] else (0.30 if q["has_leak"] else TC.SEP_STRENGTH)
@@ -304,24 +378,28 @@ class Studio:
         x = np.log10(np.maximum(H * np.float32(ev) / TC.MID, 1e-6))
         return (10.0 ** -g(-x, 0.0) * TC.MID / ev).astype(np.float32)
 
-    def _adaptive(self, s, D, adj, gain):
-        """Adaptive Tri-Chrome: the frame model is measured once on the preview, then applied at any size."""
+    def _adaptive(self, s, D, adj, gain, region=None):
+        """Adaptive Tri-Chrome: the frame model is measured once on the preview, then applied at any size.
+        region: D is a crop of the full-size frame, (y0, y1, x0, x1, H, W); the veil fields are placed by it."""
         tr = s.tri
         chroma = s.physics.get("chroma", "auto") == "auto"
         if "tri" not in s.timing:
             q = TC.assess_frame_quality(s.small_D)
             eff = 0.0 if not q["recoverable"] else TC.SEP_STRENGTH
-            m = ATC.FrameModel(TC.expose(self._separate(tr, s.small_D, eff), tr["gamma"]), tr["locus"]["axis"])
-            S = m.scene(TC.expose(self._separate(tr, s.small_D, eff), tr["gamma"]))
-            S = ATC.chroma_denoise(S, frame.px_per_um(s.small_D.shape))[0] if chroma else np.maximum(S, 0)
+            H0 = TC.expose(self._separate(tr, s.small_D, eff), tr["gamma"])
+            m = ATC.FrameModel(H0, tr["locus"]["axis"])
+            S = m.scene(H0)
+            del H0
+            lv = ATC.chroma_levels(S)
+            S = ATC.chroma_denoise(S, frame.px_per_um(s.small_D.shape), levels=lv)[0] if chroma else np.maximum(S, 0)
             rng = ATC.contrast_range(S)
             s.frame_model = m
-            s.timing["tri"] = dict(m.info, quality=q, eff_sep=eff, contrast_range=[round(rng[0], 4), round(rng[1], 4), round(rng[2], 6)], rng=rng)
+            s.timing["tri"] = dict(m.info, quality=q, eff_sep=eff, contrast_range=[round(rng[0], 4), round(rng[1], 4), round(rng[2], 6)], rng=rng, levels=lv)
         tm, m = s.timing["tri"], s.frame_model
         ppu = frame.px_per_um((s.small_D if D is s.small_D else s.D).shape)   # a crop keeps the full frame's um scale
-        S = m.scene(TC.expose(self._separate(tr, D, tm["eff_sep"]), tr["gamma"]))
+        S = m.scene(TC.expose(self._separate(tr, D, tm["eff_sep"]), tr["gamma"]), region)
         if chroma:
-            S, ci = ATC.chroma_denoise(S, ppu)
+            S, ci = ATC.chroma_denoise(S, ppu, levels=tm["levels"], noise=None if D is s.small_D else self._full_noise(s))
             tm["chroma"] = ci
         else:
             S = np.maximum(S, 0)
@@ -329,6 +407,18 @@ class Studio:
         p3 = TC.render(S, m.tm)
         p3, _ = ATC.print_contrast(p3, ppu, S=S, rng=tm["rng"])
         return p3
+
+    def _full_noise(self, s):
+        """Colour-filter noise levels of the full-size frame, measured once on a fixed central window (at most
+        NOISE_WIN px square) and kept with the frame model, so the export and every crop are filtered alike."""
+        tm = s.timing["tri"]
+        if "noise" not in tm:
+            H, W = s.D.shape[:2]
+            h, w = min(H, NOISE_WIN), min(W, NOISE_WIN)
+            y0, x0 = (H - h) // 2, (W - w) // 2
+            S = s.frame_model.scene(TC.expose(self._separate(s.tri, s.D[y0:y0 + h, x0:x0 + w], tm["eff_sep"]), s.tri["gamma"]), (y0, y0 + h, x0, x0 + w, H, W))
+            tm["noise"] = ATC.chroma_noise(S, frame.px_per_um((H, W)), levels=tm["levels"])
+        return tm["noise"]
 
     @staticmethod
     def _mono(E, kind):
@@ -346,6 +436,7 @@ class Studio:
         T = np.clip(rgb / L, 0, 1)
         return colour.cctf_encoding(T, function="sRGB")
 
+    @_serial
     def view(self, adj):
         s = self.current
         t = time.time()
@@ -354,11 +445,13 @@ class Studio:
         s.seconds["color"] = round(time.time() - t, 3)
         return b
 
+    @_serial
     def before(self, adj):
         s = self.current
         x = cv2.resize(s.rgb, (s.small_D.shape[1], s.small_D.shape[0]), interpolation=cv2.INTER_AREA)
         return output.encode_jpeg(colour.cctf_decoding(self._negative_view(x), function="sRGB").astype(np.float32), 90, None)
 
+    @_serial
     def crop(self, adj, x0, y0, w, h, which="film"):
         s = self.current
         adj = dict(ADJUST_DEFAULTS, **adj)
@@ -368,9 +461,21 @@ class Studio:
         y0 = int(np.clip(y0, 0, H - h))
         if which == "before":
             return output.encode_jpeg(colour.cctf_decoding(self._negative_view(s.rgb[y0:y0 + h, x0:x0 + w]), function="sRGB").astype(np.float32), 90, None)
-        self._trichrome(s, s.small_D, adj)
-        return self._jpeg(self._trichrome(s, s.D[y0:y0 + h, x0:x0 + w], adj), 92)
+        return self._jpeg(self.render_region(adj, y0, y0 + h, x0, x0 + w), 92)
 
+    def render_region(self, adj, y0, y1, x0, x1):
+        """Full-size positive of rows y0..y1, cols x0..x1, equal to the same pixels of the export: rendered with a margin
+        wider than the local filters (print contrast's clarity band, the colour filter), then trimmed."""
+        s = self.current
+        adj = dict(ADJUST_DEFAULTS, **adj)
+        self._trichrome(s, s.small_D, adj)
+        H, W = s.D.shape[:2]
+        pad = int(np.ceil(2.5 * max(ATC.DETAIL_UM[-1], 4 * ATC.CHROMA_R_UM) * frame.px_per_um((H, W))))
+        Y0, Y1, X0, X1 = max(0, y0 - pad), min(H, y1 + pad), max(0, x0 - pad), min(W, x1 + pad)
+        p3 = self._trichrome(s, s.D[Y0:Y1, X0:X1], adj, region=(Y0, Y1, X0, X1, H, W))
+        return p3[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0]
+
+    @_serial
     def export(self, adj, fmt, out_dir):
         s = self.current
         adj = dict(ADJUST_DEFAULTS, **adj)
@@ -401,7 +506,8 @@ class Studio:
             module="reversalforge",
             calibration=dict(source=s.cal.get("source"), base_T=s.cal.get("base_T"),
                              neutral_correction=round(s.neutral, 3), denoise=s.denoise,
-                             frame_box=list(map(int, s.box)), orient=list(s.orient)),
+                             frame_box=list(map(int, s.box)), frame=s.physics.get("frame"),
+                             geometry=dict(mirror=s.geo[0], turns=s.geo[1], angle=s.geo[2], crop=s.geo[3])),
             inversion=s.inversion,
             dust=dict(s.dust_rep or {}, mask=mask_path.name if mask_path else None),
             timing=s.timing,
@@ -416,11 +522,14 @@ class Studio:
 
 def main(argv=None):
     """Turn every picture of a scanned roll positive. Usage: python src/reversalforge/rstudio.py <scan folder or files> <out folder>
-    [--kind auto|colour_negative|clear_negative|bw_negative|slide] [--format jpeg|jxl|tiff] [--mirror] [--turns 0-3]"""
+    [--kind auto|colour_negative|clear_negative|bw_negative|slide] [--format jpeg|jxl|tiff] [--mirror] [--turns 0-3]
+    [--frame auto|off] [--angle deg] [--crop x0,y0,x1,y1]"""
     import argparse
     a = argparse.ArgumentParser(description=main.__doc__); a.add_argument("scans", nargs="+"); a.add_argument("out")
     a.add_argument("--kind", default="auto", choices=("auto",) + tuple(KINDS)); a.add_argument("--format", default="jpeg", choices=[f["id"] for f in FORMATS])
-    a.add_argument("--mirror", action="store_true"); a.add_argument("--turns", type=int, default=0); a = a.parse_args(argv)
+    a.add_argument("--mirror", action="store_true"); a.add_argument("--turns", type=int, default=0)
+    a.add_argument("--frame", default="auto", choices=("auto", "off")); a.add_argument("--angle", type=float, default=0.0)
+    a.add_argument("--crop", default=None, help="x0,y0,x1,y1 as fractions of the turned picture"); a = a.parse_args(argv)
     files = []
     for x in map(Path, a.scans):
         if x.is_dir():
@@ -429,7 +538,7 @@ def main(argv=None):
             files.append(x)
     st = Studio(status=lambda **k: None)
     for f in files:
-        st.open(f, dict(kind=a.kind, mirror=a.mirror, turns=a.turns)); r = st.export({}, a.format, a.out); print(r["file"], r["seconds"], "s")
+        st.open(f, dict(kind=a.kind, mirror=a.mirror, turns=a.turns, frame=a.frame, angle=a.angle, crop=[float(v) for v in a.crop.split(",")] if a.crop else None)); r = st.export({}, a.format, a.out); print(r["file"], r["seconds"], "s")
 
 
 if __name__ == "__main__":
