@@ -19,7 +19,7 @@ fn flat(m: &[f32]) -> Option<M3> {
 }
 
 /// Balanced camera RGB to XYZ D65, and the white-balance gains.
-fn camera_to_xyz(r: &RawImage) -> Option<(M3, V3, &'static str)> {
+fn camera_to_xyz(r: &RawImage) -> Option<(M3, V3, &'static str, Value)> {
     let p = r.camera_profiles.first()?;
     let slot = |want: Illuminant| p.calibration_illuminant.iter().position(|i| *i == Some(want)).and_then(|i| p.color_matrix[i].as_ref());
     let a = flat(slot(Illuminant::D65).or_else(|| p.color_matrix.iter().flatten().last())?)?;
@@ -28,7 +28,11 @@ fn camera_to_xyz(r: &RawImage) -> Option<(M3, V3, &'static str)> {
     let wb = [r.wb_coeffs[0] as f64, r.wb_coeffs[1] as f64, r.wb_coeffs[2] as f64];
     let (wb, src) = if wb.iter().all(|v| v.is_finite() && *v > 0.0) { (wb, "as shot") } else { (n.map(|v| 1.0 / v), "not in the file: camera's daylight value") };
     let lo = wb.iter().copied().fold(f64::MAX, f64::min);
-    Some((m, wb.map(|v| v / lo), src))
+    // the as-shot balance makes the scene's light neutral, so the light's camera response is its inverse
+    let light = apply(&inv(&a), wb.map(|v| 1.0 / v));
+    let sum = light.iter().sum::<f64>();
+    let xy = if src == "as shot" { json!([light[0] / sum, light[1] / sum]) } else { Value::Null };
+    Some((m, wb.map(|v| v / lo), src, xy))
 }
 
 fn whole(w: usize, h: usize) -> Rect {
@@ -78,7 +82,7 @@ pub fn load(bytes: Vec<u8>, path: &Path, opt: &Options) -> Result<Scene, String>
         rawler::rawimage::RawPhotometricInterpretation::Cfa(c) => c,
         _ => return Err("This raw file has no colour mosaic".into()),
     };
-    let (m, wb, wb_src) = camera_to_xyz(&r).ok_or("There is no colour data for this camera yet")?;
+    let (m, wb, wb_src, light) = camera_to_xyz(&r).ok_or("There is no colour data for this camera yet")?;
     // rgb index of every mosaic site, over the visible area
     let colour = |y: usize, x: usize| -> usize { cfg.cfa.color_at(area.y() + y, area.x() + x).min(3) };
     let fix = |c: usize| if c == 3 { 1 } else { c };
@@ -92,7 +96,7 @@ pub fn load(bytes: Vec<u8>, path: &Path, opt: &Options) -> Result<Scene, String>
             k[x] = row[x] >= t * 0.995;
         }
     });
-    let mut rep = with(base, json!({"source_class": "raw-camera", "colour": {"wb": wb, "wb_source": wb_src, "path": "camera matrix (XYZ D65)"}, "lens_correction": {"applied": false, "reason": "switched off"}}));
+    let mut rep = with(base, json!({"source_class": "raw-camera", "colour": {"wb": wb, "wb_source": wb_src, "white_xy": light, "path": "camera matrix (XYZ D65)"}, "lens_correction": {"applied": false, "reason": "switched off"}}));
     let (pw, ph) = (cfg.cfa.width, cfg.cfa.height);
     let bayer = (pw, ph) == (2, 2);
     let pattern: [u8; 4] = std::array::from_fn(|i| fix(colour(i / 2, i % 2)) as u8);
@@ -149,11 +153,11 @@ fn linear(r: &RawImage, data: &[f32], area: Rect, turns: usize, mut rep: Value) 
             }
         }
     });
-    let (m, wb, src) = camera_to_xyz(r).ok_or("There is no colour data for this camera yet")?;
+    let (m, wb, src, light) = camera_to_xyz(r).ok_or("There is no colour data for this camera yet")?;
     let g = wb.map(|v| v as f32);
     img.each_px(|p| (0..3).for_each(|c| p[c] *= g[c]));
     color::matrix(&mut img, &mul(&XYZ_TO_BT2020, &m));
-    rep["colour"] = json!({"wb": wb, "wb_source": src});
+    rep["colour"] = json!({"wb": wb, "wb_source": src, "white_xy": light});
     rep["stats"] = stats(&img, None);
     Ok(Scene { img: img.rot90(turns), report: rep })
 }

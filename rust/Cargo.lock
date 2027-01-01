@@ -321,6 +321,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cf-nega"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "cf-core",
+ "cf-out",
+ "cf-raw",
+ "rayon",
+ "serde_json",
+]
+
+[[package]]
 name = "cf-out"
 version = "3.0.0-alpha.1"
 dependencies = [
@@ -383,6 +394,7 @@ version = "3.0.0-alpha.1"
 dependencies = [
  "cf-chrome",
  "cf-core",
+ "cf-nega",
  "cf-out",
  "cf-raw",
  "dirs 6.0.0",

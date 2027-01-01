@@ -9,6 +9,9 @@ ColorForge is published for research use only, under the PolyForm Noncommercial 
 | Lensfun lens database, inside lensfun | CC BY-SA 3.0 | the Lensfun contributors, https://lensfun.github.io |
 | PMRID weights (raw noise removal), `data/models/pmrid.cfb`, stored in another file format at half precision | Apache-2.0, `licences/PMRID.txt` | Megvii Research; Wang et al., ECCV 2020 |
 | Digitised curves for Velvia 50, Provia 100F and Ektachrome 100D, inside `data/chromeforge` | MIT, `licences/spectral_film_lut.txt` | spectral_film_lut, Jan Lohse |
+| Dye, base and filter data of NegaForge's films and papers, and targets for its print calibration, inside `data/negaforge` | CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ | spektrafilm profiles by Andrea Volpato, https://github.com/andreavolpato/spektrafilm. Changed: merged with curves read from Kodak and Fujifilm data sheets, resampled and refitted. These parts stay under CC BY-SA 4.0. |
+| Curves of some NegaForge papers, and targets for its print calibration, inside `data/negaforge` | MIT, `licences/spectral_film_lut.txt` | spectral_film_lut, Jan Lohse, https://github.com/JanLohse/spectral_film_lut |
+| Camera colour sensitivities, inside `data/negaforge` | CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/ | ssf-data, Glenn Butcher, and Jiang et al., WACV 2013. Changed: resampled and averaged. These parts stay under CC BY-NC-SA 4.0. |
 | jpeg-encoder | (MIT or Apache-2.0) and IJG | This software is based in part on the work of the Independent JPEG Group. |
 | every other library | `licences/libraries.txt` | listed there with its source |
 

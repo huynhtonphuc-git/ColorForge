@@ -1,12 +1,14 @@
 //! The local server the page talks to (127.0.0.1 only). Heavy work runs one job at a time on a worker; previews are answered straight away.
-use crate::chrome::Chrome;
+use crate::{chrome::Chrome, nega::Nega};
 use crate::files::{is_raw, Files};
+use cf_raw::denoise::Net;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{spawn, JoinHandle};
 use tiny_http::{Header, Method, Request, Response};
 
@@ -19,7 +21,7 @@ pub type Status<'a> = &'a (dyn Fn(&str, &str) + Sync);
 
 /// One module of the app. Each call returns what changes in the state the page reads.
 pub trait Engine: Send + Sync {
-    /// The module was chosen: its defaults and lists.
+    /// The module was chosen: its defaults, and the lists its page shows.
     fn select(&self) -> Value;
     fn open(&self, path: &Path, physics: &Value, status: Status) -> Result<Value, String>;
     fn physics(&self, v: &Value, status: Status) -> Result<Value, String>;
@@ -33,7 +35,7 @@ pub trait Engine: Send + Sync {
 /// (id, name, summary, page, ready in this version)
 const MODULES: [(&str, &str, &str, &str, bool); 4] = [
     ("chromeforge", "ChromeForge", "Slide film emulation", "/", true),
-    ("negaforge", "NegaForge", "Negative film emulation", "/negaforge", false),
+    ("negaforge", "NegaForge", "Negative film emulation", "/negaforge", true),
     ("reversalforge", "ReversalForge", "Scanned film to colour", "/reversalforge", false),
     ("cineforge", "CineForge", "Automatic cinematic grading", "/cineforge", false),
 ];
@@ -88,7 +90,8 @@ struct App {
     state: RwLock<Value>,
     jobs: Mutex<Sender<Job>>,
     waiting: std::sync::atomic::AtomicUsize,
-    engine: OnceLock<Chrome>,
+    /// The modules used so far; each loads its film data when first chosen.
+    engines: RwLock<HashMap<&'static str, Arc<dyn Engine>>>,
     files: Files,
     browse: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
 }
@@ -107,8 +110,23 @@ impl App {
         merge(&mut self.state.write().unwrap(), v)
     }
 
-    fn engine(&self) -> Option<&dyn Engine> {
-        self.engine.get().map(|e| e as &dyn Engine)
+    /// The engine of the module in use.
+    fn engine(&self) -> Option<Arc<dyn Engine>> {
+        let id = self.state.read().unwrap()["module"].as_str().unwrap_or("").to_string();
+        self.engines.read().unwrap().get(id.as_str()).cloned()
+    }
+
+    /// Loads a module's engine if this is its first use.
+    fn load(&self, id: &str, net: &Arc<Net>) -> Result<Arc<dyn Engine>, String> {
+        let id = MODULES.iter().find(|m| m.0 == id).ok_or("unknown module")?.0;
+        if let Some(e) = self.engines.read().unwrap().get(id) { return Ok(e.clone()) }
+        let e: Arc<dyn Engine> = match id {
+            "chromeforge" => Arc::new(Chrome::new(&self.data, net.clone())?),
+            "negaforge" => Arc::new(Nega::new(&self.data, net.clone())?),
+            _ => return Err("This module is not in this version yet".into()),
+        };
+        self.engines.write().unwrap().insert(id, e.clone());
+        Ok(e)
     }
 
     fn submit(&self, j: Job, mut change: Value) {
@@ -119,27 +137,26 @@ impl App {
     }
 
     fn work(&self, jobs: Receiver<Job>) {
-        let started = cf_raw::denoise::Net::load(&self.data.join("models/pmrid.cfb")).and_then(|n| Chrome::new(&self.data, Arc::new(n)));
-        match started {
-            Ok(e) => {
+        let started = Net::load(&self.data.join("models/pmrid.cfb")).and_then(|n| { let n = Arc::new(n); Ok((self.load("chromeforge", &n)?, n)) });
+        let net = match started {
+            Ok((e, net)) => {
                 let mut s = e.select();
-                merge(&mut s, e.lists());
                 merge(&mut s, json!({"ready": true, "message": ""}));
-                self.engine.set(e).ok();
                 self.set(s);
+                net
             }
             Err(e) => return self.set(json!({"error": format!("The engine could not start: {e}"), "message": ""})),
-        }
+        };
         for j in jobs {
             self.set(json!({"busy": true, "error": null}));
-            let r = catch_unwind(AssertUnwindSafe(|| self.run(j))).unwrap_or_else(|e| Err(panic_text(e)));
+            let r = catch_unwind(AssertUnwindSafe(|| self.run(j, &net))).unwrap_or_else(|e| Err(panic_text(e)));
             if let Err(e) = r { self.set(json!({"error": e})) }
             let left = self.waiting.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) - 1;
             self.set(json!({"busy": left > 0, "engine": null, "message": ""}));
         }
     }
 
-    fn run(&self, j: Job) -> Result<(), String> {
+    fn run(&self, j: Job, net: &Arc<Net>) -> Result<(), String> {
         let e = self.engine().ok_or("The engine is not ready")?;
         let status = |engine: &str, message: &str| self.set(json!({"engine": engine, "message": message}));
         let next = || json!({"generation": self.state.read().unwrap()["generation"].as_u64().unwrap_or(0) + 1});
@@ -173,9 +190,11 @@ impl App {
                 list.truncate(20);
             }
             Job::Module(id) => {
-                let mut s = e.select();
-                merge(&mut s, json!({"module": id, "file": null, "capture": null, "plan": null, "seconds": {}}));
+                // the other module's photos are freed first
                 e.purge();
+                status("input", "Loading the film data");
+                let mut s = json!({"module": id, "file": null, "capture": null, "plan": null, "seconds": {}, "nega": null, "cine": null, "rev": null});
+                merge(&mut s, self.load(&id, net)?.select());
                 self.set(s);
             }
         }
@@ -184,7 +203,7 @@ impl App {
 
     fn get(&self, path: &str, q: &Query) -> Reply {
         match path {
-            "/" => Reply::text(PAGE.replace("__VERSION__", concat!("v", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))), "text/html; charset=utf-8"),
+            "/" | "/negaforge" => Reply::text(PAGE.replace("__VERSION__", concat!("v", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))), "text/html; charset=utf-8"),
             "/modulebar.js" => Reply::text(MODULE_BAR.into(), "text/javascript; charset=utf-8"),
             "/wheels.js" => Reply::text(WHEELS.into(), "text/javascript; charset=utf-8"),
             "/favicon.png" => Reply::ok(ICON.to_vec(), "image/png"),
@@ -319,7 +338,7 @@ pub fn start(data: PathBuf, port: u16, browse: Box<dyn Fn() -> Option<PathBuf> +
     let out = std::env::var_os("COLORFORGE_OUTPUT").map(PathBuf::from).unwrap_or_else(|| dirs::picture_dir().or_else(dirs::home_dir).unwrap_or_default().join("ColorForge"));
     let state = json!({"ready": false, "busy": false, "engine": null, "message": "Warming up the engines", "error": null, "file": null, "generation": 0, "physics": null, "plan": null, "capture": null, "seconds": {}, "auto_ev": null, "exposure_info": null,
         "exports": [], "device": format!("CPU, {} threads", std::thread::available_parallelism().map_or(1, |n| n.get())), "films": [], "formats": [], "module": "chromeforge", "nega": null, "cine": null, "rev": null});
-    let app = Arc::new(App { data, out, inbox: std::env::temp_dir().join("colorforge_inbox"), state: RwLock::new(state), jobs: Mutex::new(tx), waiting: Default::default(), engine: OnceLock::new(), files: Files::default(), browse });
+    let app = Arc::new(App { data, out, inbox: std::env::temp_dir().join("colorforge_inbox"), state: RwLock::new(state), jobs: Mutex::new(tx), waiting: Default::default(), engines: Default::default(), files: Files::default(), browse });
     let worker = app.clone();
     spawn(move || worker.work(rx));
     let hands: Vec<_> = (0..8).map(|_| { let (s, a) = (server.clone(), app.clone()); spawn(move || while let Ok(r) = s.recv() { a.answer(r) }) }).collect();

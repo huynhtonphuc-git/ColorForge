@@ -319,3 +319,15 @@ mod interp_tests {
         assert_eq!([-1.0, 0.0, 0.5, 1.0, 2.0].map(|v| interp(v, &x, &y)), [4.0, 2.0, 1.5, 0.0, 0.0]);
     }
 }
+
+/// A Gaussian wide enough to lose nothing on a smaller picture is run there: same result within rounding, at a fraction of the work.
+pub fn broad_gaussian(x: &Img, sigma: f64) -> Img {
+    let k = (sigma / 12.0).floor();
+    if k < 2.0 {
+        return gaussian(x, sigma, Border::Reflect);
+    }
+    let (h, w) = (((x.h as f64 / k).round() as usize).max(1), ((x.w as f64 / k).round() as usize).max(1));
+    let s = sigma * (w as f64 / x.w as f64);
+    // shrinking (box, 1/12) and enlarging (tent, 1/6) blur a little themselves
+    resize_linear(&gaussian(&resize_area(x, h, w), (s * s - 0.25).sqrt(), Border::Reflect), x.h, x.w)
+}

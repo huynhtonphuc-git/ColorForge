@@ -1,0 +1,13 @@
+[package]
+name = "cf-nega"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+cf-core = { path = "../core" }
+cf-raw = { path = "../raw" }
+cf-out = { path = "../out" }
+rayon = "1"
+serde_json = "1"

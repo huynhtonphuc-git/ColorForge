@@ -1,6 +1,6 @@
 //! The ChromeForge engine behind the app: input, physics, colour, calibrate, output, with each stage kept so sliders stay quick.
 use crate::{card::*, stock::Common, view::*};
-use cf_core::{color, ops::*, wheels::Wheels, Img};
+use cf_core::{ops::*, wheels::Wheels, Img};
 use cf_raw::denoise::Net;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -50,17 +50,6 @@ fn adjust(v: &Value) -> Adjust {
     let n = |k: &str| v[k].as_f64().filter(|v| v.is_finite()).unwrap_or(0.0);
     let view = match v["view"].as_str() { Some("scan") => View::Scan, Some("projected") => View::Projected, Some("projector") => View::Projector, _ => View::Lightbox };
     Adjust { wheels: Wheels([(n("hl_hue"), n("hl_amt")), (n("mid_hue"), n("mid_amt")), (n("sh_hue"), n("sh_amt"))]), exposure: n("exposure"), temp: n("temp"), tint: n("tint"), contrast: n("contrast"), low: n("low"), mid: n("mid"), high: n("high"), saturation: n("saturation"), vibrance: n("vibrance"), view }
-}
-
-/// The photo without film, for comparison: a plain sRGB picture with a gentle highlight roll-off.
-pub fn plain_jpeg(x: &Img, ev: f64, white: [f32; 3]) -> Result<Vec<u8>, String> {
-    let (m, k) = (color::to32(&color::from_bt2020(&cf_out::SRGB)), 2f64.powf(ev) as f32);
-    let mut o = x.clone();
-    o.each_px(|p| {
-        let q = color::apply32(&m, [p[0] * k * white[0], p[1] * k * white[1], p[2] * k * white[2]]);
-        p.copy_from_slice(&q.map(|v| { let v = v.max(0.0); v / (1.0 + v / 4.0) }));
-    });
-    cf_out::jpeg(&o, 90, None)
 }
 
 impl Studio {
@@ -160,7 +149,7 @@ impl Frame {
 
     fn plain(&self, x: &Img, a: &Value) -> Result<Vec<u8>, String> {
         let a = adjust(a);
-        plain_jpeg(x, self.film.ev + a.exposure, manual_white(a.temp, a.tint))
+        cf_out::plain_jpeg(x, self.film.ev + a.exposure, manual_white(a.temp, a.tint))
     }
 
     /// A 1:1 tile of the full picture. Grain is only truly visible here.

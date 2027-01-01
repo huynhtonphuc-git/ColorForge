@@ -123,18 +123,26 @@ pub fn linear_dng(x: &Img, model: &str) -> Vec<u8> {
     let be = (peak.log2() * 10000.0).round() as i32;
     let size = (x.h * x.w * 6) as u32;
     // tag, type, count, value
-    let mut tags: Vec<(u16, u16, u32, Vec<u8>)> = vec![
+    let tags: Vec<Tag> = vec![
         (254, 4, 1, long(0)), (256, 4, 1, long(x.w as u32)), (257, 4, 1, long(x.h as u32)), (258, 3, 3, short(&[16; 3])), (259, 3, 1, short(&[1])), (262, 3, 1, short(&[34892])),
         (271, 2, 0, text("ColorForge")), (272, 2, 0, text(model)), (273, 4, 1, long(0)), (274, 3, 1, short(&[1])), (277, 3, 1, short(&[3])), (278, 4, 1, long(x.h as u32)), (279, 4, 1, long(size)), (284, 3, 1, short(&[1])),
         (305, 2, 0, text(concat!("ColorForge ", env!("CARGO_PKG_VERSION")))), (50706, 1, 4, vec![1, 4, 0, 0]), (50707, 1, 4, vec![1, 1, 0, 0]), (50708, 2, 0, text(&format!("ColorForge {model}"))), (50717, 4, 1, long(65535)),
         (50721, 10, 9, srat(&inv(&m))), (50728, 5, 3, [1u32; 6].iter().flat_map(|v| v.to_le_bytes()).collect()), (50730, 10, 1, [be, 10000].iter().flat_map(|v| v.to_le_bytes()).collect()), (50778, 3, 1, short(&[21])),
         (50940, 11, 4, [0f32, 0.0, 1.0, 1.0].iter().flat_map(|v| v.to_le_bytes()).collect()), (50964, 10, 9, srat(&fm)),
     ];
+    let k = 1.0 / peak as f32;
+    tiff_file(tags, x.d.par_iter().flat_map_iter(move |&v| (((v * k).clamp(0.0, 1.0) * 65535.0 + 0.5) as u16).to_le_bytes()))
+}
+
+type Tag = (u16, u16, u32, Vec<u8>);
+
+/// A TIFF file with one uncompressed picture. Tags rise in number; 273 (where the pixels start) is filled in here.
+fn tiff_file(mut tags: Vec<Tag>, px: impl ParallelIterator<Item = u8>) -> Vec<u8> {
     tags.iter_mut().filter(|t| t.1 == 2).for_each(|t| t.2 = t.3.len() as u32);
     let mut extra_at = 8 + 2 + 12 * tags.len() + 4;
     let extra: usize = tags.iter().filter(|t| t.3.len() > 4).map(|t| t.3.len().next_multiple_of(2)).sum();
     let pixels = (extra_at + extra).next_multiple_of(4);
-    tags.iter_mut().find(|t| t.0 == 273).unwrap().3 = long(pixels as u32);
+    tags.iter_mut().find(|t| t.0 == 273).unwrap().3 = (pixels as u32).to_le_bytes().to_vec();
     let mut out = b"II*\0\x08\0\0\0".to_vec();
     out.extend((tags.len() as u16).to_le_bytes());
     let mut tail = vec![];
@@ -155,10 +163,30 @@ pub fn linear_dng(x: &Img, model: &str) -> Vec<u8> {
     out.extend([0; 4]);
     out.extend(tail);
     out.resize(pixels, 0);
-    let k = 1.0 / peak as f32;
-    out.par_extend(x.d.par_iter().flat_map_iter(|&v| (((v * k).clamp(0.0, 1.0) * 65535.0 + 0.5) as u16).to_le_bytes()));
+    out.par_extend(px);
     out
 }
 
+/// 16-bit TIFF in Display P3 with the sRGB curve, for printing and archiving.
+pub fn tiff(x: &Img) -> Vec<u8> {
+    let long = |v: usize| (v as u32).to_le_bytes().to_vec();
+    let short = |v: &[u16]| -> Vec<u8> { v.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let text = concat!("ColorForge ", env!("CARGO_PKG_VERSION"), "\0");
+    let dpi = [300u32, 1].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>();
+    let icc = p3_icc().to_vec();
+    tiff_file(vec![
+        (254, 4, 1, long(0)), (256, 4, 1, long(x.w)), (257, 4, 1, long(x.h)), (258, 3, 3, short(&[16; 3])), (259, 3, 1, short(&[1])), (262, 3, 1, short(&[2])), (273, 4, 1, long(0)), (274, 3, 1, short(&[1])), (277, 3, 1, short(&[3])),
+        (278, 4, 1, long(x.h)), (279, 4, 1, long(x.h * x.w * 6)), (282, 5, 1, dpi.clone()), (283, 5, 1, dpi), (284, 3, 1, short(&[1])), (296, 3, 1, short(&[2])), (305, 2, 0, text.into()), (34675, 7, icc.len() as u32, icc),
+    ], x.d.par_iter().flat_map_iter(|&v| ((oetf(v.clamp(0.0, 1.0) as f64) * 65535.0 + 0.5) as u16).to_le_bytes()))
+}
 
-
+/// The photo without film, for comparison: a plain sRGB picture with a gentle highlight roll-off.
+pub fn plain_jpeg(x: &Img, ev: f64, white: [f32; 3]) -> Result<Vec<u8>, String> {
+    let (m, k) = (color::to32(&color::from_bt2020(&SRGB)), 2f64.powf(ev) as f32);
+    let mut o = x.clone();
+    o.each_px(|p| {
+        let q = color::apply32(&m, [p[0] * k * white[0], p[1] * k * white[1], p[2] * k * white[2]]);
+        p.copy_from_slice(&q.map(|v| { let v = v.max(0.0); v / (1.0 + v / 4.0) }));
+    });
+    jpeg(&o, 90, None)
+}

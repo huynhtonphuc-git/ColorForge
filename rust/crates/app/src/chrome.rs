@@ -14,11 +14,6 @@ impl Chrome {
         Ok(Chrome(Studio::new(&data.join("chromeforge"), net)?))
     }
 
-    pub fn lists(&self) -> Value {
-        let (films, formats) = self.0.films();
-        json!({"films": films, "formats": formats})
-    }
-
     fn report(f: &Frame) -> Value {
         let (r, s, o) = (&f.input.report, &f.input.scene, &f.film.log_h);
         let c = &r["capture"];
@@ -30,7 +25,8 @@ impl Chrome {
 
 impl Engine for Chrome {
     fn select(&self) -> Value {
-        json!({"physics": Physics::default().json()})
+        let (films, formats) = self.0.films();
+        json!({"physics": Physics::default().json(), "films": films, "formats": formats})
     }
 
     fn open(&self, path: &Path, physics: &Value, status: Status) -> Result<Value, String> {
