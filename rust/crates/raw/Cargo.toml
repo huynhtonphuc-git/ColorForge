@@ -1,0 +1,15 @@
+[package]
+name = "cf-raw"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+cf-core = { path = "../core" }
+rayon = "1"
+serde_json = "1"
+# LGPL-2.1: unpacks camera raws (the job LibRaw did in 2.0)
+rawler = "0.9.0"
+# LGPL-3.0-or-later; its lens database is CC BY-SA 3.0
+lensfun = "0.7.0"

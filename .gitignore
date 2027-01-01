@@ -78,5 +78,10 @@
 !/third_party/RealESRGAN_compact/LICENSE
 !/third_party/RealESRGAN_compact/realesr-general-x4v3.pth
 
+!/rust/
+/rust/target/
+!/.github/
+!/.gitattributes
+
 __pycache__/
 *.pyc

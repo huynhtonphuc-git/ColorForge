@@ -14,6 +14,8 @@
 
 Version 2.0 is the final release from the author. The project is complete and no further development is planned here. Anyone is welcome to continue it: fork it and build creative improvements, under the same licence (non-commercial). [docs/APP_SPEC.md](docs/APP_SPEC.md) maps how the app works, function by function, with measured speeds and a list of open work to start from. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+> **ColorForge 3, in progress:** a rewrite in Rust as one native program for Windows and macOS (Apple silicon). See [rust/README.md](rust/README.md).
+
 ## Modules
 
 | Module | What it does | Status |

@@ -1,0 +1,41 @@
+name: ColorForge 3 (Rust)
+on:
+  push:
+    branches: [main, rust]
+    tags: ["v3*"]
+    paths: ["rust/**", "src/colorforge_app/**", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64, target: x86_64-pc-windows-msvc }
+          - { os: macos-latest, name: macos-arm64, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash, working-directory: rust }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustc -vV
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: ${{ matrix.name }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Tests (those that need private photos skip themselves)
+        run: cargo test --release --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p colorforge --target ${{ matrix.target }}
+      - run: bash packaging/package.sh target/${{ matrix.target }}/release dist
+      - name: Start the packed app and look at it
+        run: bash packaging/smoke.sh dist shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ColorForge-${{ matrix.name }}", path: rust/dist }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screenshots-${{ matrix.name }}", path: rust/shots, if-no-files-found: ignore }

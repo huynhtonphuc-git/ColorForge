@@ -1,0 +1,28 @@
+[package]
+name = "colorforge"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ColorForge"
+path = "src/main.rs"
+
+[dependencies]
+cf-core = { path = "../core" }
+cf-raw = { path = "../raw" }
+cf-out = { path = "../out" }
+cf-chrome = { path = "../chrome" }
+serde_json = "1"
+# embedded previews for the film strip (LGPL-2.1)
+rawler = "0.9.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+tiny_http = "0.12"
+tao = "0.38"
+wry = "0.58"
+rfd = "0.18"
+dirs = "6"
+
+[build-dependencies]
+winresource = "0.1"

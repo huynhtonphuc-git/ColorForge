@@ -1,0 +1,1720 @@
+{
+ "cards": {
+  "velvia50legacy": {
+   "stock": "velvia_50_sheet",
+   "tag": "velvia50_legacy",
+   "base": "velvia50",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 0.6,
+    "grain": 0.5
+   },
+   "acutance": {
+    "K_um": [
+     6.45,
+     5.61,
+     4.77
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 0.775,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "fitted to the sheet's MTF; other acutance values as Kodachrome 64 = assumption"
+   },
+   "profile": {
+    "stock": "velvia_50_sheet",
+    "interimage": 1.0,
+    "interimage_why": "Velvia 50's own couplings, fitted through the app to Fuji's published hue shifts; slider 1.0 = the fit",
+    "colour_reach": {
+     "0.67": 0.679,
+     "0.83": 0.688,
+     "1.0": 0.697,
+     "1.17": 0.704,
+     "1.33": 0.709
+    },
+    "neutral_offset": [
+     0.0723,
+     -0.0204
+    ],
+    "acutance": {
+     "A": 0.775,
+     "K_um": [
+      6.45,
+      5.61,
+      4.77
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.015
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption: couplings fitted (2026-11-15, fourth pass, research/analysis/v06/fit_interimage_app.py) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
+     "neutral_offset": "assumption: fitted with the couplings (fourth pass); greys come out about neutral (a* +0.65) vs coloraid measured a* -2; graded cards keep neutral_offset_previous",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0,
+    "neutral_offset_previous": [
+     0.0838,
+     -0.0046
+    ],
+    "interimage_fit": {
+     "C": [
+      [
+       0.0,
+       0.2875,
+       0.0
+      ],
+      [
+       0.1297,
+       0.0,
+       0.563
+      ],
+      [
+       0.0139,
+       0.2343,
+       0.0
+      ]
+     ],
+     "p": 1.704,
+     "shift_D05": [
+      0.23,
+      0.462,
+      0.183
+     ],
+     "hue_error_deg": {
+      "full_chroma": 5.32,
+      "half_chroma": 4.75,
+      "third_pass_full": 7.35,
+      "third_pass_half": 7.82
+     },
+     "grey_dE": {
+      "fit": 2.99,
+      "third_pass": 1.26
+     },
+     "scored": "through the app display chain (lightbox view)"
+    }
+   },
+   "look": {
+    "id": "velvia50_legacy",
+    "title": "Velvia 50 Legacy",
+    "kind": "legacy",
+    "film": "velvia50",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     3.962,
+     5.947,
+     7.54,
+     0.125,
+     -5.974
+    ],
+    "gain": [
+     1.296,
+     1.294,
+     1.37,
+     1.106,
+     1.774,
+     0.931,
+     1.027
+    ],
+    "turn": [
+     -1.414,
+     2.142,
+     5.86,
+     5.894,
+     -3.836,
+     -4.22,
+     3.408
+    ],
+    "dark": 0.294
+   }
+  },
+  "velvia50digital": {
+   "stock": "velvia_50_sheet",
+   "tag": "velvia50_digital",
+   "base": "velvia50",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 0.6,
+    "grain": 0.5
+   },
+   "acutance": {
+    "K_um": [
+     6.45,
+     5.61,
+     4.77
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 0.775,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "fitted to the sheet's MTF; other acutance values as Kodachrome 64 = assumption"
+   },
+   "profile": {
+    "stock": "velvia_50_sheet",
+    "interimage": 1.0,
+    "interimage_why": "Velvia 50's own couplings, fitted through the app to Fuji's published hue shifts; slider 1.0 = the fit",
+    "colour_reach": {
+     "0.67": 0.679,
+     "0.83": 0.688,
+     "1.0": 0.697,
+     "1.17": 0.704,
+     "1.33": 0.709
+    },
+    "neutral_offset": [
+     0.0723,
+     -0.0204
+    ],
+    "acutance": {
+     "A": 0.775,
+     "K_um": [
+      6.45,
+      5.61,
+      4.77
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.015
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption: couplings fitted (2026-11-15, fourth pass, research/analysis/v06/fit_interimage_app.py) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
+     "neutral_offset": "assumption: fitted with the couplings (fourth pass); greys come out about neutral (a* +0.65) vs coloraid measured a* -2; graded cards keep neutral_offset_previous",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0,
+    "neutral_offset_previous": [
+     0.0838,
+     -0.0046
+    ],
+    "interimage_fit": {
+     "C": [
+      [
+       0.0,
+       0.2875,
+       0.0
+      ],
+      [
+       0.1297,
+       0.0,
+       0.563
+      ],
+      [
+       0.0139,
+       0.2343,
+       0.0
+      ]
+     ],
+     "p": 1.704,
+     "shift_D05": [
+      0.23,
+      0.462,
+      0.183
+     ],
+     "hue_error_deg": {
+      "full_chroma": 5.32,
+      "half_chroma": 4.75,
+      "third_pass_full": 7.35,
+      "third_pass_half": 7.82
+     },
+     "grey_dE": {
+      "fit": 2.99,
+      "third_pass": 1.26
+     },
+     "scored": "through the app display chain (lightbox view)"
+    }
+   },
+   "look": {
+    "id": "velvia50_digital",
+    "title": "Velvia 50 Digital",
+    "kind": "digital",
+    "film": "velvia50",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     3.801,
+     5.949,
+     7.886,
+     6.406,
+     -5.674
+    ],
+    "gain": [
+     1.413,
+     1.162,
+     1.354,
+     1.288,
+     1.261,
+     0.8,
+     1.127
+    ],
+    "turn": [
+     0.523,
+     0.34,
+     6.32,
+     2.238,
+     9.751,
+     -4.738,
+     0.702
+    ],
+    "dark": 0.229
+   }
+  },
+  "provialegacy": {
+   "stock": "provia_100f_sheet",
+   "tag": "provia_legacy",
+   "base": "provia",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 0.6,
+    "grain": 0.5
+   },
+   "acutance": {
+    "K_um": [
+     7.18,
+     6.24,
+     5.31
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 0.74,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "fitted to the sheet's MTF; other acutance values as Kodachrome 64 = assumption"
+   },
+   "profile": {
+    "stock": "provia_100f_sheet",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": {
+     "0.67": 0.789,
+     "0.83": 0.771,
+     "1.0": 0.694,
+     "1.17": 0.62,
+     "1.33": 0.627
+    },
+    "neutral_offset": [
+     0.0318,
+     -0.0236
+    ],
+    "acutance": {
+     "A": 0.74,
+     "K_um": [
+      7.18,
+      6.24,
+      5.31
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.094
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": {
+    "id": "provia_legacy",
+    "title": "Provia Legacy",
+    "kind": "legacy",
+    "film": "provia",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     -3.162,
+     6.0,
+     8.0,
+     6.324,
+     -6.0
+    ],
+    "gain": [
+     1.002,
+     1.198,
+     1.8,
+     0.8,
+     0.941,
+     0.859,
+     1.183
+    ],
+    "turn": [
+     -3.42,
+     -2.993,
+     -7.992,
+     0.221,
+     -0.084,
+     -4.484,
+     -0.488
+    ],
+    "dark": 0.452
+   }
+  },
+  "proviadigital": {
+   "stock": "provia_100f_sheet",
+   "tag": "provia_digital",
+   "base": "provia",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 0.6,
+    "grain": 0.5
+   },
+   "acutance": {
+    "K_um": [
+     7.18,
+     6.24,
+     5.31
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 0.74,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "fitted to the sheet's MTF; other acutance values as Kodachrome 64 = assumption"
+   },
+   "profile": {
+    "stock": "provia_100f_sheet",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": {
+     "0.67": 0.789,
+     "0.83": 0.771,
+     "1.0": 0.694,
+     "1.17": 0.62,
+     "1.33": 0.627
+    },
+    "neutral_offset": [
+     0.0318,
+     -0.0236
+    ],
+    "acutance": {
+     "A": 0.74,
+     "K_um": [
+      7.18,
+      6.24,
+      5.31
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.094
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": {
+    "id": "provia_digital",
+    "title": "Provia Digital",
+    "kind": "digital",
+    "film": "provia",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     1.849,
+     6.0,
+     5.591,
+     -1.958,
+     -5.997
+    ],
+    "gain": [
+     0.8,
+     0.95,
+     1.789,
+     1.29,
+     1.327,
+     0.801,
+     1.036
+    ],
+    "turn": [
+     -6.152,
+     -2.77,
+     -13.128,
+     1.498,
+     3.654,
+     -8.328,
+     0.13
+    ],
+    "dark": 0.403
+   }
+  },
+  "k14legacy": {
+   "stock": "kodachrome_64",
+   "tag": "kodachrome_legacy",
+   "base": "k14",
+   "defaults": {
+    "interimage": 0.6,
+    "micro": 0.6,
+    "grain": 1.0
+   },
+   "acutance": {
+    "K_um": [
+     8.671,
+     7.54,
+     6.409
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 1.0,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "small-signal MTF = Kodak KR 64 fit; per-layer K ratios, halation, s_ref density = assumption"
+   },
+   "profile": null,
+   "look": {
+    "id": "kodachrome_legacy",
+    "title": "Kodachrome Legacy",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     -6.25,
+     1.897,
+     -2.572,
+     -1.273,
+     -6.0
+    ],
+    "gain": [
+     1.167,
+     1.2,
+     1.231,
+     0.816,
+     1.798,
+     1.214,
+     0.825
+    ],
+    "turn": [
+     -4.564,
+     2.152,
+     -2.754,
+     14.985,
+     14.948,
+     4.202,
+     -7.731
+    ],
+    "dark": 0.408
+   }
+  },
+  "k14digital": {
+   "stock": "kodachrome_64",
+   "tag": "kodachrome_digital",
+   "base": "k14",
+   "defaults": {
+    "interimage": 0.6,
+    "micro": 0.6,
+    "grain": 1.0
+   },
+   "acutance": {
+    "K_um": [
+     8.671,
+     7.54,
+     6.409
+    ],
+    "halation": [
+     0.01,
+     0.0,
+     0.0
+    ],
+    "halation_um": 150.0,
+    "A": 1.0,
+    "s_dev": 11.2,
+    "s_br": 48.2,
+    "w": 0.68,
+    "ref_density": 1.0,
+    "strength": 1.0,
+    "provenance": "small-signal MTF = Kodak KR 64 fit; per-layer K ratios, halation, s_ref density = assumption"
+   },
+   "profile": null,
+   "look": {
+    "id": "kodachrome_digital",
+    "title": "Kodachrome Digital",
+    "provenance": "fitted look, not film data: bounded controls, calibrated and fused from statistics of publicly shared pictures; no images are used at run time",
+    "hue_families": [
+     "red",
+     "skin_orange",
+     "yellow",
+     "green",
+     "cyan",
+     "blue",
+     "magenta"
+    ],
+    "tone": [
+     -5.465,
+     5.999,
+     7.996,
+     6.782,
+     -1.942
+    ],
+    "gain": [
+     1.014,
+     1.198,
+     1.793,
+     0.802,
+     1.204,
+     0.869,
+     0.803
+    ],
+    "turn": [
+     8.481,
+     -3.0,
+     -14.953,
+     1.571,
+     -0.154,
+     -4.568,
+     -5.467
+    ],
+    "dark": 0.557
+   }
+  },
+  "k14": {
+   "stock": "kodachrome_64",
+   "tag": "kodachrome64",
+   "base": "k14",
+   "defaults": {
+    "interimage": 0.6,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": null,
+   "look": null
+  },
+  "k25": {
+   "stock": "kodachrome_25",
+   "tag": "kodachrome25",
+   "base": "k25",
+   "defaults": {
+    "interimage": 0.6,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": null,
+   "look": null
+  },
+  "k200": {
+   "stock": "kodachrome_200",
+   "tag": "kodachrome200",
+   "base": "k200",
+   "defaults": {
+    "interimage": 0.6,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": null,
+   "look": null
+  },
+  "velvia50": {
+   "stock": "velvia_50_sheet",
+   "tag": "velvia50",
+   "base": "velvia50",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "velvia_50_sheet",
+    "interimage": 1.0,
+    "interimage_why": "Velvia 50's own couplings, fitted through the app to Fuji's published hue shifts; slider 1.0 = the fit",
+    "colour_reach": {
+     "0.67": 0.679,
+     "0.83": 0.688,
+     "1.0": 0.697,
+     "1.17": 0.704,
+     "1.33": 0.709
+    },
+    "neutral_offset": [
+     0.0602,
+     -0.0257
+    ],
+    "acutance": {
+     "A": 0.775,
+     "K_um": [
+      6.45,
+      5.61,
+      4.77
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.015
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption: couplings fitted (2026-11-15, fourth pass, research/analysis/v06/fit_interimage_app.py) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
+     "neutral_offset": "assumption: fitted with the couplings (fourth pass); greys come out about neutral (a* +0.65) vs coloraid measured a* -2; graded cards keep neutral_offset_previous",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0,
+    "neutral_offset_previous": [
+     0.0838,
+     -0.0046
+    ],
+    "interimage_fit": {
+     "C": [
+      [
+       0.0,
+       0.2568,
+       0.0069
+      ],
+      [
+       0.2313,
+       0.0,
+       0.5526
+      ],
+      [
+       0.0961,
+       0.2075,
+       0.0
+      ]
+     ],
+     "p": 2.233,
+     "provenance": "Bayesian MAP + Laplace covariance fitted to Fuji R&D 49 Fig.11 + a measured transparency target, patent EP0442323 prior (assumption)"
+    }
+   },
+   "look": null
+  },
+  "velvia100f": {
+   "stock": "velvia_100f",
+   "tag": "velvia100f",
+   "base": "velvia100f",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "velvia_100f",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": {
+     "0.67": 0.628,
+     "0.83": 0.634,
+     "1.0": 0.636,
+     "1.17": 0.636,
+     "1.33": 0.636
+    },
+    "neutral_offset": [
+     0.013,
+     -0.0417
+    ],
+    "acutance": {
+     "A": 0.475,
+     "K_um": [
+      6.17,
+      5.36,
+      4.56
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.08
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_fit": {
+     "C": [
+      [
+       0.0,
+       0.3535,
+       0.0001
+      ],
+      [
+       0.3518,
+       0.0,
+       0.2545
+      ],
+      [
+       0.0903,
+       0.1566,
+       0.0
+      ]
+     ],
+     "p": 1.552,
+     "provenance": "Bayesian MAP + Laplace covariance fitted to Fuji R&D 49 Fig.11 + a measured transparency target, patent EP0442323 prior (assumption)"
+    }
+   },
+   "look": null
+  },
+  "provia": {
+   "stock": "provia_100f_sheet",
+   "tag": "provia100f",
+   "base": "provia",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "provia_100f_sheet",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": {
+     "0.67": 0.789,
+     "0.83": 0.771,
+     "1.0": 0.694,
+     "1.17": 0.62,
+     "1.33": 0.627
+    },
+    "neutral_offset": [
+     -0.0079,
+     -0.0364
+    ],
+    "acutance": {
+     "A": 0.74,
+     "K_um": [
+      7.18,
+      6.24,
+      5.31
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.094
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": null
+  },
+  "astia": {
+   "stock": "astia_100f",
+   "tag": "astia100f",
+   "base": "astia",
+   "defaults": {
+    "interimage": 0.67,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "astia_100f",
+    "interimage": 0.67,
+    "interimage_why": "bottom of the window: Fuji describes Astia as 'faithful colour, smooth skin' (Shuto 1997, Table 1); on the real chart it sat above Provia at the middle",
+    "colour_reach": null,
+    "neutral_offset": [
+     0.0402,
+     -0.0304
+    ],
+    "acutance": {
+     "A": 0.12,
+     "K_um": [
+      5.47,
+      4.76,
+      4.04
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.063
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0
+   },
+   "look": null
+  },
+  "e100": {
+   "stock": "ektachrome_e100",
+   "tag": "ektachromee100",
+   "base": "e100",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "ektachrome_e100",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": {
+     "0.67": 0.727,
+     "0.83": 0.718,
+     "1.0": 0.721,
+     "1.17": 0.722,
+     "1.33": 0.725
+    },
+    "neutral_offset": [
+     -0.0074,
+     -0.0632
+    ],
+    "acutance": {
+     "A": 0.0,
+     "K_um": [
+      6.09,
+      4.34,
+      3.62
+     ],
+     "per_layer_from_sheet": true,
+     "max_mtf_error": 0.05
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": null
+  },
+  "e100g": {
+   "stock": "ektachrome_e100g",
+   "tag": "ektachromee100g",
+   "base": "e100g",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "ektachrome_e100g",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": null,
+    "neutral_offset": [
+     0.0456,
+     -0.0873
+    ],
+    "acutance": {
+     "A": 0.0,
+     "K_um": [
+      6.08,
+      4.34,
+      3.62
+     ],
+     "per_layer_from_sheet": true,
+     "max_mtf_error": 0.051
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": null
+  },
+  "e100vs": {
+   "stock": "ektachrome_e100vs",
+   "tag": "ektachromee100vs",
+   "base": "e100vs",
+   "defaults": {
+    "interimage": 1.33,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "ektachrome_e100vs",
+    "interimage": 1.33,
+    "interimage_why": "top of the window: Kodak's 'vivid saturation' film (E-163); at the middle it sat below E100G on the real chart",
+    "colour_reach": null,
+    "neutral_offset": [
+     0.018,
+     -0.1084
+    ],
+    "acutance": {
+     "A": 0.173,
+     "K_um": [
+      7.17,
+      4.41,
+      3.23
+     ],
+     "per_layer_from_sheet": true,
+     "max_mtf_error": 0.033
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0
+   },
+   "look": null
+  },
+  "epn": {
+   "stock": "ektachrome_epn",
+   "tag": "ektachromeepn",
+   "base": "epn",
+   "defaults": {
+    "interimage": 0.67,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "ektachrome_epn",
+    "interimage": 0.67,
+    "interimage_why": "bottom of the window: Kodak's accurate, neutral film for commercial and copy work",
+    "colour_reach": null,
+    "neutral_offset": [
+     -0.0008,
+     -0.0619
+    ],
+    "acutance": {
+     "A": 0.524,
+     "K_um": [
+      9.51,
+      8.27,
+      7.03
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.088
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    },
+    "interimage_previous": 1.0
+   },
+   "look": null
+  },
+  "e100d": {
+   "stock": "ektachrome_100d_sheet",
+   "tag": "ektachrome100d",
+   "base": "e100d",
+   "defaults": {
+    "interimage": 1.0,
+    "micro": 1.0,
+    "grain": 0.5
+   },
+   "acutance": null,
+   "profile": {
+    "stock": "ektachrome_100d_sheet",
+    "interimage": 1.0,
+    "interimage_why": "middle of the E-6 patent window; no per-film data exists",
+    "colour_reach": null,
+    "neutral_offset": [
+     0.0153,
+     -0.1006
+    ],
+    "acutance": {
+     "A": 0.0,
+     "K_um": [
+      7.36,
+      6.4,
+      5.44
+     ],
+     "per_layer_from_sheet": false,
+     "max_mtf_error": 0.086
+    },
+    "grain": {
+     "model": "dye_clouds",
+     "cloud_um": 5.0
+    },
+    "provenance": {
+     "interimage": "assumption, middle of the window in Fuji EP 0 442 323",
+     "neutral_offset": "assumption",
+     "acutance": "fitted to the sheet's MTF",
+     "cloud_um": "assumption",
+     "rms": "datasheet"
+    }
+   },
+   "look": null
+  }
+ },
+ "films": [
+  {
+   "id": "k14",
+   "name": "Kodachrome 64",
+   "process": "K-14",
+   "era": "1974\u20132009",
+   "ready": true,
+   "note": "Kodak datasheet, checked against real slides",
+   "swatch": [
+    "#b3261e",
+    "#e8b23a",
+    "#2b4f8c"
+   ],
+   "defaults": {
+    "interimage": 0.6,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "RMS 10 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-55",
+    "interimage": "K-14 development simulated (assumption, invented); greys from the sheet",
+    "grain": "RMS 10 at the middle"
+   }
+  },
+  {
+   "id": "k14legacy",
+   "name": "Kodachrome Legacy",
+   "process": "K-14 + look",
+   "era": "published",
+   "ready": true,
+   "note": "Kodachrome 64 physics with a grade calibrated and fused from publicly shared film pictures. A look, not film data",
+   "swatch": [
+    "#a4161a",
+    "#d98a1f",
+    "#0f3f6e"
+   ],
+   "defaults": {
+    "interimage": 0.6,
+    "grain": 1.0,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 10 at 100"
+   },
+   "sources": {
+    "sheet": "Kodak E-55, then a fitted look",
+    "interimage": "assumption, tuned on scans",
+    "grain": "2x RMS 10"
+   }
+  },
+  {
+   "id": "k14digital",
+   "name": "Kodachrome Digital",
+   "process": "K-14 + look",
+   "era": "digital style",
+   "ready": true,
+   "note": "Kodachrome 64 physics with a grade calibrated from publicly shared digital pictures. A look, not film data",
+   "swatch": [
+    "#bf3a2b",
+    "#e8a92e",
+    "#3f7fa6"
+   ],
+   "defaults": {
+    "interimage": 0.6,
+    "grain": 1.0,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 10 at 100"
+   },
+   "sources": {
+    "sheet": "Kodak E-55, then a fitted look",
+    "interimage": "assumption, tuned on scans",
+    "grain": "2x RMS 10"
+   }
+  },
+  {
+   "id": "velvia50legacy",
+   "name": "Velvia 50 Legacy",
+   "process": "E-6 + look",
+   "era": "published",
+   "ready": true,
+   "note": "Velvia 50 physics with a grade calibrated and fused from publicly shared slide scans. A look, not film data",
+   "swatch": [
+    "#b3124a",
+    "#6fa62e",
+    "#0f55a8"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 9 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-0221E2, then a fitted look",
+    "interimage": "assumption, E-6 patent middle",
+    "grain": "Fuji AF3-0221E2, RMS 9"
+   }
+  },
+  {
+   "id": "velvia50digital",
+   "name": "Velvia 50 Digital",
+   "process": "E-6 + look",
+   "era": "digital style",
+   "ready": true,
+   "note": "Velvia 50 physics with a grade calibrated from publicly shared digital pictures. A look, not film data",
+   "swatch": [
+    "#d41f5b",
+    "#8dbb35",
+    "#1a70c4"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 9 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-0221E2, then a fitted look",
+    "interimage": "assumption, E-6 patent middle",
+    "grain": "Fuji AF3-0221E2, RMS 9"
+   }
+  },
+  {
+   "id": "provialegacy",
+   "name": "Provia Legacy",
+   "process": "E-6 + look",
+   "era": "published",
+   "ready": true,
+   "note": "Provia 100F physics with a grade calibrated and fused from publicly shared slide scans. A look, not film data",
+   "swatch": [
+    "#b52a26",
+    "#a79a37",
+    "#27699d"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-036E, then a fitted look",
+    "interimage": "assumption, E-6 patent middle",
+    "grain": "Fuji AF3-036E, RMS 8"
+   }
+  },
+  {
+   "id": "proviadigital",
+   "name": "Provia Digital",
+   "process": "E-6 + look",
+   "era": "digital style",
+   "ready": true,
+   "note": "Provia 100F physics with a grade calibrated from publicly shared digital pictures. A look, not film data",
+   "swatch": [
+    "#cc3a33",
+    "#c2ad3e",
+    "#2f78b5"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 0.6,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "card default at 60",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-036E, then a fitted look",
+    "interimage": "assumption, E-6 patent middle",
+    "grain": "Fuji AF3-036E, RMS 8"
+   }
+  },
+  {
+   "id": "k25",
+   "name": "Kodachrome 25",
+   "process": "K-14",
+   "era": "1974\u20132002",
+   "ready": true,
+   "note": "Kodak's own curves, dyes, MTF and RMS 9 (E-55). Rendering not yet compared with scans",
+   "swatch": [
+    "#b02a22",
+    "#e6b53e",
+    "#27508f"
+   ],
+   "defaults": {
+    "interimage": 0.6,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "RMS 9 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-55",
+    "interimage": "K-14 development simulated (assumption, invented); greys from the sheet",
+    "grain": "RMS 9 at the middle"
+   }
+  },
+  {
+   "id": "k200",
+   "name": "Kodachrome 200",
+   "process": "K-14",
+   "era": "1986\u20132007",
+   "ready": true,
+   "note": "Kodak's own curves, dyes, MTF and RMS 16 (E-55). Rendering not yet compared with scans",
+   "swatch": [
+    "#a93a2c",
+    "#deb04a",
+    "#35598c"
+   ],
+   "defaults": {
+    "interimage": 0.6,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "RMS 16 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-55",
+    "interimage": "K-14 development simulated (assumption, invented); greys from the sheet",
+    "grain": "RMS 16 at the middle"
+   }
+  },
+  {
+   "id": "velvia50",
+   "name": "Velvia 50",
+   "process": "E-6",
+   "era": "1990\u2013",
+   "ready": true,
+   "note": "Fuji sheet curves, digitised by spectral_film_lut (MIT). RMS 9 from the sheet. Development simulated, fitted to Fuji's published hue shifts",
+   "swatch": [
+    "#c2185b",
+    "#7cb342",
+    "#1565c0"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 9 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-0221E2",
+    "interimage": "E-6 development simulated (assumption, invented), fitted to Fuji's published layer shifts; greys from the sheet",
+    "grain": "Fuji AF3-0221E2, RMS 9"
+   }
+  },
+  {
+   "id": "velvia100f",
+   "name": "Velvia 100F",
+   "process": "E-6",
+   "era": "2003\u2013",
+   "ready": true,
+   "note": "Fuji sheet AF3-148E, vector curves. RMS 8. Development simulated: assumption",
+   "swatch": [
+    "#c62858",
+    "#7fae44",
+    "#1a66b5"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-148E",
+    "interimage": "E-6 development simulated (assumption, invented), fitted to Fuji's published layer shifts; greys from the sheet",
+    "grain": "Fuji AF3-148E, RMS 8"
+   }
+  },
+  {
+   "id": "provia",
+   "name": "Provia 100F",
+   "process": "E-6",
+   "era": "2000\u2013",
+   "ready": true,
+   "note": "Fuji sheet curves, digitised by spectral_film_lut (MIT). RMS 8 from the sheet. Development simulated: assumption",
+   "swatch": [
+    "#c62828",
+    "#8d9e3c",
+    "#2e6da4"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-036E",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Fuji AF3-036E, RMS 8"
+   }
+  },
+  {
+   "id": "astia",
+   "name": "Astia 100F",
+   "process": "E-6",
+   "era": "2003\u2013",
+   "ready": true,
+   "note": "Fuji sheet AF3-149E, vector curves. RMS 7. Development simulated: assumption",
+   "swatch": [
+    "#b84a43",
+    "#94a04e",
+    "#44739f"
+   ],
+   "defaults": {
+    "interimage": 0.67,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 7 at 50"
+   },
+   "sources": {
+    "sheet": "Fuji AF3-149E",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Fuji AF3-149E, RMS 7"
+   }
+  },
+  {
+   "id": "e100",
+   "name": "Ektachrome E100",
+   "process": "E-6",
+   "era": "2018\u2013",
+   "ready": true,
+   "note": "Kodak E-4024 vector curves, which Kodak's 2018 E100 sheet repeats. RMS 8. Development simulated: assumption",
+   "swatch": [
+    "#b63b35",
+    "#a3a44a",
+    "#2f78a8"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-4024",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Kodak E-4024, RMS 8"
+   }
+  },
+  {
+   "id": "e100g",
+   "name": "Ektachrome E100G",
+   "process": "E-6",
+   "era": "2005\u20132012",
+   "ready": true,
+   "note": "Kodak E-4024, vector curves. RMS 8. Development simulated: assumption",
+   "swatch": [
+    "#b0413e",
+    "#a9a24b",
+    "#2f7fa8"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 8 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-4024",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Kodak E-4024, RMS 8"
+   }
+  },
+  {
+   "id": "e100vs",
+   "name": "Ektachrome E100VS",
+   "process": "E-6",
+   "era": "1999\u20132012",
+   "ready": true,
+   "note": "Kodak E-163, vector curves. RMS 11. Development simulated: assumption",
+   "swatch": [
+    "#c1272d",
+    "#8ea83c",
+    "#1f6fb0"
+   ],
+   "defaults": {
+    "interimage": 1.33,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 11 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-163",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Kodak E-163, RMS 11"
+   }
+  },
+  {
+   "id": "epn",
+   "name": "Ektachrome EPN",
+   "process": "E-6",
+   "era": "to 2009",
+   "ready": true,
+   "note": "Kodak E-27, vector curves. RMS 11. Development simulated: assumption",
+   "swatch": [
+    "#a84a42",
+    "#a39f55",
+    "#3d7e9f"
+   ],
+   "defaults": {
+    "interimage": 0.67,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 11 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak E-27",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Kodak E-27, RMS 11"
+   }
+  },
+  {
+   "id": "e100d",
+   "name": "Ektachrome 100D",
+   "process": "E-6",
+   "era": "2000s",
+   "ready": true,
+   "note": "Kodak H-1-5285 (2010) curves, MTF and granularity read from the sheet's vector paths. RMS 12.9 from the sheet. Development simulated: assumption",
+   "swatch": [
+    "#ad4641",
+    "#a2a452",
+    "#3581a6"
+   ],
+   "defaults": {
+    "interimage": 1.0,
+    "grain": 0.5,
+    "micro": 1.0,
+    "clarity": 0.0,
+    "camera_sharp": false
+   },
+   "tags": {
+    "micro": "film at 100",
+    "grain": "2x RMS 12.9 at 50"
+   },
+   "sources": {
+    "sheet": "Kodak H-1-5285",
+    "interimage": "E-6 development simulated (assumption, invented); greys from the sheet",
+    "grain": "Kodak H-1-5285, RMS 12.9"
+   }
+  }
+ ],
+ "formats": [
+  {
+   "id": "jpeg_hdr",
+   "name": "HDR JPEG",
+   "detail": "Gain map, Display P3. Falls back to SDR on any screen"
+  },
+  {
+   "id": "jpeg",
+   "name": "JPEG",
+   "detail": "8-bit Display P3, universal"
+  },
+  {
+   "id": "jxl",
+   "name": "JPEG XL",
+   "detail": "16-bit lossless Display P3"
+  },
+  {
+   "id": "dng",
+   "name": "DNG",
+   "detail": "16-bit linear, keeps HDR range, for further editing"
+  }
+ ],
+ "scanner_weights": {
+  "E6": [
+   0.02507,
+   0.012
+  ],
+  "K14": [
+   0.0225,
+   0.012
+  ]
+ }
+}
