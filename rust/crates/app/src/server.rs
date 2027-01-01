@@ -1,5 +1,5 @@
 //! The local server the page talks to (127.0.0.1 only). Heavy work runs one job at a time on a worker; previews are answered straight away.
-use crate::{chrome::Chrome, nega::Nega};
+use crate::{chrome::Chrome, nega::Nega, rev::Rev};
 use crate::files::{is_raw, Files};
 use cf_raw::denoise::Net;
 use serde_json::{json, Value};
@@ -14,6 +14,7 @@ use tiny_http::{Header, Method, Request, Response};
 
 pub const ICON: &[u8] = include_bytes!("../../../../assets/icon_256.png");
 const PAGE: &str = include_str!("../../../../src/colorforge_app/index.html");
+const REVERSAL: &str = include_str!("../../../../src/colorforge_app/reversal.html");
 const MODULE_BAR: &str = include_str!("../../../../src/colorforge_app/modulebar.js");
 const WHEELS: &str = include_str!("../../../../src/colorforge_app/wheels.js");
 
@@ -36,7 +37,7 @@ pub trait Engine: Send + Sync {
 const MODULES: [(&str, &str, &str, &str, bool); 4] = [
     ("chromeforge", "ChromeForge", "Slide film emulation", "/", true),
     ("negaforge", "NegaForge", "Negative film emulation", "/negaforge", true),
-    ("reversalforge", "ReversalForge", "Scanned film to colour", "/reversalforge", false),
+    ("reversalforge", "ReversalForge", "Scanned film to colour", "/reversalforge", true),
     ("cineforge", "CineForge", "Automatic cinematic grading", "/cineforge", false),
 ];
 
@@ -123,6 +124,7 @@ impl App {
         let e: Arc<dyn Engine> = match id {
             "chromeforge" => Arc::new(Chrome::new(&self.data, net.clone())?),
             "negaforge" => Arc::new(Nega::new(&self.data, net.clone())?),
+            "reversalforge" => Arc::new(Rev::new(&self.data, net.clone())?),
             _ => return Err("This module is not in this version yet".into()),
         };
         self.engines.write().unwrap().insert(id, e.clone());
@@ -164,6 +166,7 @@ impl App {
             Job::Open { path, physics, purge } => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
                 if purge { e.purge() }
+                if let Some(r) = self.state.write().unwrap()["rev"].as_object_mut() { r.insert("photo".into(), Value::Null); }
                 self.set(json!({"file": name, "plan": null, "capture": null, "seconds": {}}));
                 let physics = if !physics.is_null() { physics } else if purge { e.select()["physics"].clone() } else { self.state.read().unwrap()["physics"].clone() };
                 let r = e.open(&path, &physics, &status);
@@ -203,7 +206,8 @@ impl App {
 
     fn get(&self, path: &str, q: &Query) -> Reply {
         match path {
-            "/" | "/negaforge" => Reply::text(PAGE.replace("__VERSION__", concat!("v", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))), "text/html; charset=utf-8"),
+            "/" | "/negaforge" => Reply::page(PAGE),
+            "/reversalforge" => Reply::page(REVERSAL),
             "/modulebar.js" => Reply::text(MODULE_BAR.into(), "text/javascript; charset=utf-8"),
             "/wheels.js" => Reply::text(WHEELS.into(), "text/javascript; charset=utf-8"),
             "/favicon.png" => Reply::ok(ICON.to_vec(), "image/png"),
@@ -325,6 +329,7 @@ struct Reply {
 impl Reply {
     fn ok(body: Vec<u8>, kind: &'static str) -> Reply { Reply { code: 200, kind, body } }
     fn text(s: String, kind: &'static str) -> Reply { Reply::ok(s.into_bytes(), kind) }
+    fn page(s: &str) -> Reply { Reply::text(s.replace("__VERSION__", concat!("v", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"))), "text/html; charset=utf-8") }
     fn json(v: Value) -> Reply { Reply::status(200, v) }
     fn status(code: u16, v: Value) -> Reply { Reply { code, kind: "application/json", body: v.to_string().into_bytes() } }
     fn error(code: u16, s: &str) -> Reply { Reply { code, kind: "text/plain; charset=utf-8", body: s.as_bytes().to_vec() } }

@@ -190,3 +190,20 @@ pub fn plain_jpeg(x: &Img, ev: f64, white: [f32; 3]) -> Result<Vec<u8>, String> 
     });
     jpeg(&o, 90, None)
 }
+
+/// Back from `encode8` to linear.
+pub fn decode8(px: &[u8], h: usize, w: usize) -> Img {
+    let t: Vec<f32> = (0..256).map(|i| eotf(i as f64 / 255.0) as f32).collect();
+    Img { h, w, c: 3, d: px.par_iter().map(|&v| t[v as usize]).collect() }
+}
+
+/// A black and white mask as a 1-bit PNG.
+pub fn mask_png(m: &[bool], h: usize, w: usize) -> Result<Vec<u8>, String> {
+    let mut out = vec![];
+    let mut e = png::Encoder::new(&mut out, w as u32, h as u32);
+    e.set_color(png::ColorType::Grayscale);
+    e.set_depth(png::BitDepth::One);
+    let px: Vec<u8> = m.chunks(w).flat_map(|r| r.chunks(8).map(|b| b.iter().enumerate().fold(0, |a, (i, &v)| a | (v as u8) << (7 - i)))).collect();
+    e.write_header().and_then(|mut f| f.write_image_data(&px)).map_err(|e| e.to_string())?;
+    Ok(out)
+}

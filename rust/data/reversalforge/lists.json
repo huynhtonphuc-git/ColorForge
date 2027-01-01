@@ -1,0 +1,123 @@
+{
+ "films": [
+  {
+   "id": "kodak_ultramax_400",
+   "name": "Kodak UltraMax 400"
+  },
+  {
+   "id": "kodak_gold_200",
+   "name": "Kodak Gold 200"
+  },
+  {
+   "id": "kodak_colorplus_200",
+   "name": "Kodak ColorPlus 200"
+  },
+  {
+   "id": "kodak_portra_160",
+   "name": "Kodak Portra 160"
+  },
+  {
+   "id": "kodak_portra_400",
+   "name": "Kodak Portra 400"
+  },
+  {
+   "id": "kodak_portra_800",
+   "name": "Kodak Portra 800"
+  },
+  {
+   "id": "kodak_ektar_100",
+   "name": "Kodak Ektar 100"
+  },
+  {
+   "id": "kodak_vision3_50d",
+   "name": "Kodak Vision3 50d"
+  },
+  {
+   "id": "kodak_vision3_250d",
+   "name": "Kodak Vision3 250d"
+  },
+  {
+   "id": "kodak_vision3_200t",
+   "name": "Kodak Vision3 200t"
+  },
+  {
+   "id": "kodak_vision3_500t",
+   "name": "Kodak Vision3 500t"
+  },
+  {
+   "id": "fujifilm_c200",
+   "name": "Fujifilm C200"
+  },
+  {
+   "id": "fujifilm_xtra_400",
+   "name": "Fujifilm Xtra 400"
+  },
+  {
+   "id": "fujifilm_pro_400h",
+   "name": "Fujifilm Pro 400h"
+  },
+  {
+   "id": "fujifilm_400_us",
+   "name": "Fujifilm 400 Us"
+  }
+ ],
+ "kinds": [
+  "colour_negative",
+  "clear_negative",
+  "bw_negative",
+  "slide"
+ ],
+ "formats": [
+  {
+   "id": "jpeg",
+   "name": "JPEG",
+   "detail": "8-bit Display P3, universal"
+  },
+  {
+   "id": "jxl",
+   "name": "JPEG XL",
+   "detail": "16-bit lossless Display P3"
+  },
+  {
+   "id": "tiff",
+   "name": "TIFF",
+   "detail": "16-bit Display P3, for printing or archiving"
+  }
+ ],
+ "physics": {
+  "kind": "auto",
+  "film": "auto",
+  "denoise": "high",
+  "sharpen": "auto",
+  "chroma": "auto",
+  "dust": "auto",
+  "light_fix": "auto",
+  "frame": "auto",
+  "mirror": false,
+  "turns": 0,
+  "angle": 0.0,
+  "crop": null
+ },
+ "adjust": {
+  "print_ev": 0.0,
+  "red": 0.0,
+  "green": 0.0,
+  "blue": 0.0,
+  "view": "positive",
+  "brightness": 0.0,
+  "temp": 0.0,
+  "tint": 0.0,
+  "contrast": 0.0,
+  "highlights": 0.0,
+  "midtones": 0.0,
+  "shadows": 0.0,
+  "saturation": 0.0,
+  "hl_hue": 0.0,
+  "hl_amt": 0.0,
+  "mid_hue": 0.0,
+  "mid_amt": 0.0,
+  "sh_hue": 0.0,
+  "sh_amt": 0.0
+ },
+ "angle_max": 15.0
+}

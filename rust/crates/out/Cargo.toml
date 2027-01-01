@@ -14,3 +14,5 @@ jpeg-encoder = "0.7.1"
 jixel = "0.6.1"
 # the Ultra HDR container (Apache-2.0)
 ultrahdr-rs = "0.3.5"
+# masks (MIT OR Apache-2.0)
+png = "0.18"

@@ -1,4 +1,4 @@
-//! Reader for CFB, the named-array container written by rust/tools/cfb.py.
+//! CFB, the named-array container of rust/tools/cfb.py.
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -95,4 +95,18 @@ impl Cfb {
     pub fn num(&self, key: &str) -> Option<f64> {
         self.meta[key].as_f64()
     }
+}
+
+/// Writes a CFB file with f32 images.
+pub fn write(path: &std::path::Path, meta: &Value, images: &[(&str, &crate::Img)]) -> std::io::Result<()> {
+    let (mut head, mut at) = (serde_json::Map::new(), 0);
+    for (n, i) in images {
+        head.insert(n.to_string(), serde_json::json!(["f4", [i.h, i.w, i.c], at]));
+        at += i.d.len() * 4;
+    }
+    let mut h = serde_json::to_vec(&serde_json::json!({"meta": meta, "arrays": head}))?;
+    h.resize((h.len() + 8).next_multiple_of(8) - 8, b' ');
+    let mut b = [&b"CFB1"[..], &(h.len() as u32).to_le_bytes(), &h].concat();
+    images.iter().for_each(|(_, i)| b.extend(i.d.iter().flat_map(|v| v.to_le_bytes())));
+    std::fs::write(path, b)
 }

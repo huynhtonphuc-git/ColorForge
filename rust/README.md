@@ -2,7 +2,7 @@
 
 The same ColorForge, rewritten as one native program for Windows (64-bit Intel and AMD) and macOS (Apple silicon). No Python, no setup.
 
-**Status: alpha.** ChromeForge and NegaForge work. ReversalForge and CineForge are being moved over one at a time; until then, use [version 2.0](../README.md) for them.
+**Status: alpha.** ChromeForge, NegaForge and ReversalForge work. CineForge is being moved over; until then, use [version 2.0](../README.md) for it.
 
 Research use only, under the [PolyForm Noncommercial License 1.0.0](../LICENSE). Third-party parts: [NOTICE.md](NOTICE.md).
 
@@ -21,6 +21,7 @@ Every stage was compared with the Python version; film colour, tone and sharpnes
 - **White balance, lens data and picture size** come from a newer raw reader and lens database, so more cameras and lenses are recognised. Empty edge columns of some sensors are cut off.
 - **"Before" picture.** 2.0 applied the screen's brightness curve twice, which made it look washed out. 3.0 applies it once.
 - **ChromeForge's grain** has the same strength and size, but a different random pattern. NegaForge's is the same grain for grain.
+- **ReversalForge** reads a roll once, several files at a time, and keeps what it learnt in your user cache folder. It was compared with 2.0 on artificial scans made from real film densities.
 - **Previews** keep full colour resolution; 2.0 stored their colour at half size.
 - **Sensors with a 4 x 4 colour filter** that the camera did not rearrange are refused with a message.
 - Rendering runs on the processor (all cores); no graphics card is used.
@@ -43,6 +44,7 @@ cargo run --release -p colorforge
 | `crates/raw` | any raw file to one scene-linear picture: noise, demosaic, lens, phone blur |
 | `crates/chrome` | ChromeForge: film physics, grain, views, grading |
 | `crates/nega` | NegaForge: negative film, darkroom paper, printer lights, grading |
+| `crates/rev` | ReversalForge: reading a roll, framing, dust, film model, positive |
 | `crates/out` | JPEG, TIFF, HDR JPEG, JPEG XL, linear DNG |
 | `crates/app` | the window and local server; the page is `../src/colorforge_app` |
 | `data` | film data and noise model, made from the Python version by `tools/bake_*.py` |

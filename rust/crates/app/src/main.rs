@@ -3,6 +3,7 @@
 mod chrome;
 mod files;
 mod nega;
+mod rev;
 mod server;
 
 use std::path::PathBuf;

@@ -15,6 +15,7 @@ cf-raw = { path = "../raw" }
 cf-out = { path = "../out" }
 cf-chrome = { path = "../chrome" }
 cf-nega = { path = "../nega" }
+cf-rev = { path = "../rev" }
 serde_json = "1"
 # embedded previews for the film strip (LGPL-2.1)
 rawler = "0.9.0"

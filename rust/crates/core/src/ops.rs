@@ -8,6 +8,8 @@ pub enum Border {
     Reflect,
     /// dcb|abcd|cba
     Reflect101,
+    /// aaa|abc|ccc
+    Replicate,
     /// zeros outside
     Zero,
 }
@@ -20,6 +22,7 @@ pub fn border_index(mut p: isize, n: usize, b: Border) -> Option<usize> {
     }
     match b {
         Border::Zero => None,
+        Border::Replicate => Some(p.clamp(0, n - 1) as usize),
         _ if n == 1 => Some(0),
         _ => {
             let d = if b == Border::Reflect101 { 1 } else { 0 };
@@ -154,13 +157,24 @@ fn resample(x: &Img, h: usize, w: usize, wy: &[(usize, Vec<f32>)], wx: &[(usize,
     o
 }
 
-/// cv2.resize with INTER_AREA, for shrinking.
+/// INTER_AREA when enlarging: flat cells with a linear step where two source pixels meet.
+fn area_up_weights(n: usize, m: usize) -> Vec<(usize, Vec<f32>)> {
+    let scale = n as f64 / m as f64;
+    (0..m).map(|i| {
+        let s = (i as f64 * scale).floor() as usize;
+        let f = ((i + 1) as f64 - (s + 1) as f64 / scale) as f32;
+        let f = if f <= 0.0 { 0.0 } else { f - f.floor() };
+        if s >= n - 1 { (n - 1, vec![1.0]) } else { (s, vec![1.0 - f, f]) }
+    }).collect()
+}
+
+/// cv2.resize with INTER_AREA.
 pub fn resize_area(x: &Img, h: usize, w: usize) -> Img {
     if (h, w) == (x.h, x.w) {
         return x.clone();
     }
     if h > x.h || w > x.w {
-        return resize_linear(x, h, w);
+        return resample(x, h, w, &area_up_weights(x.h, h), &area_up_weights(x.w, w));
     }
     resample(x, h, w, &area_weights(x.h, h), &area_weights(x.w, w))
 }

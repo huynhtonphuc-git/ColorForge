@@ -338,6 +338,7 @@ dependencies = [
  "cf-core",
  "jixel",
  "jpeg-encoder",
+ "png",
  "rayon",
  "ultrahdr-rs",
 ]
@@ -350,6 +351,19 @@ dependencies = [
  "lensfun",
  "rawler",
  "rayon",
+ "serde_json",
+]
+
+[[package]]
+name = "cf-rev"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "cf-core",
+ "cf-out",
+ "cf-raw",
+ "dirs 6.0.0",
+ "rayon",
+ "serde",
  "serde_json",
 ]
 
@@ -397,6 +411,7 @@ dependencies = [
  "cf-nega",
  "cf-out",
  "cf-raw",
+ "cf-rev",
  "dirs 6.0.0",
  "image",
  "rawler",

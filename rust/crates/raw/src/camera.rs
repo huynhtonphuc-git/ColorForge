@@ -39,13 +39,27 @@ fn whole(w: usize, h: usize) -> Rect {
     Rect::new(Point::zero(), Dim2::new(w, h))
 }
 
-pub fn load(bytes: Vec<u8>, path: &Path, opt: &Options) -> Result<Scene, String> {
-    let src = RawSource::new_from_shared_vec(std::sync::Arc::new(bytes)).with_path(path);
-    let params = RawDecodeParams::default();
-    let fail = |e: rawler::RawlerError| match e.to_string() {
+/// An unpacked raw file: the sensor's numbers, the part that holds the picture, and who took it how.
+struct Opened {
+    r: RawImage,
+    area: Rect,
+    turns: usize,
+    info: lens::Info,
+    capture: Value,
+    iso: Option<u32>,
+    exposure_s: Option<f64>,
+}
+
+fn fail(e: rawler::RawlerError) -> String {
+    match e.to_string() {
         m if m.contains("No decoder found") => "This file is damaged, or its camera is not supported yet.".to_string(),
         m => format!("This raw file could not be read: {m}"),
-    };
+    }
+}
+
+fn open(bytes: Vec<u8>, path: &Path) -> Result<Opened, String> {
+    let src = RawSource::new_from_shared_vec(std::sync::Arc::new(bytes)).with_path(path);
+    let params = RawDecodeParams::default();
     let dec = rawler::get_decoder(&src).map_err(fail)?;
     let md = dec.raw_metadata(&src, &params).ok();
     let r = rawler::decode(&src, &params).map_err(fail)?;
@@ -54,81 +68,143 @@ pub fn load(bytes: Vec<u8>, path: &Path, opt: &Options) -> Result<Scene, String>
     let ex = md.as_ref().map(|m| &m.exif);
     let rat = |v: Option<rawler::formats::tiff::Rational>| v.filter(|v| v.n > 0 && v.d > 0).map(|v| v.n as f64 / v.d as f64);
     let info = lens::Info {
-        make: make.clone(),
-        model: model.clone(),
+        make,
+        model,
         lens: ex.and_then(|e| e.lens_model.clone()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "0" && s != "----").or_else(|| md.as_ref().and_then(|m| m.lens.as_ref()).map(|l| l.lens_name.clone()).filter(|s| !s.is_empty())),
         focal_mm: rat(ex.and_then(|e| e.focal_length)),
         focal_35mm: None,
         fnumber: rat(ex.and_then(|e| e.fnumber)),
     };
     let iso = ex.and_then(|e| e.iso_speed_ratings.map(|v| v as u32).filter(|&v| v > 0 && v < 65535).or(e.recommended_exposure_index).or(e.iso_speed));
-    let capture = json!({"iso": iso, "exposure_s": rat(ex.and_then(|e| e.exposure_time)), "fnumber": info.fnumber, "focal_mm": info.focal_mm, "lens": info.lens});
+    let exposure_s = rat(ex.and_then(|e| e.exposure_time));
+    let capture = json!({"iso": iso, "exposure_s": exposure_s, "fnumber": info.fnumber, "focal_mm": info.focal_mm, "lens": info.lens});
     let real = |a: &Rect| a.width() > 0 && a.height() > 0;
     // an active area as large as the sensor means it is not known, and the edge may hold empty columns (Sony ZV-E10 II):
     // then the camera's own picture size is used
     let area = r.active_area.filter(real).filter(|a| a.width() < r.width || a.height() < r.height).or(r.crop_area.filter(real)).unwrap_or(whole(r.width, r.height));
-    let (h, w) = (area.height(), area.width());
-    let data = r.data.as_f32();
-    let whites = r.whitelevel.as_vec();
-    let white = |c: usize| whites[c.min(whites.len() - 1)];
     let turns = r.orientation.map_or(0, |o| crate::dng::turns(o.to_u16() as f64));
-    let base = json!({"make": make, "model": model, "capture": capture, "raw": {"bits": (white(0) as f64 + 1.0).log2().ceil(), "white": white(0), "black": r.blacklevel.levels.iter().map(|v| v.as_f32()).collect::<Vec<_>>(), "matrix": r.camera_profiles.iter().map(|p| json!({"light": p.calibration_illuminant.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>(), "m": p.color_matrix})).collect::<Vec<_>>()}});
-    let with = |mut a: Value, b: Value| { a.as_object_mut().unwrap().extend(b.as_object().unwrap().clone()); a };
+    Ok(Opened { r, area, turns, info, capture, iso, exposure_s })
+}
 
-    if r.cpp >= 3 {
-        return linear(&r, &data, area, turns, with(base, json!({"source_class": "raw-linear-dng"})));
-    }
+enum Layout {
+    Bayer([u8; 4]),
+    XTrans,
+}
+
+/// The mosaic on 0..1, black taken off, with its clipped sites. Bayer mosaics are cut to even sizes.
+fn mosaic(r: &RawImage, area: Rect) -> Result<(Img, Vec<bool>, Layout), String> {
     let cfg = match &r.photometric {
-        rawler::rawimage::RawPhotometricInterpretation::Cfa(c) => c,
+        rawler::rawimage::RawPhotometricInterpretation::Cfa(c) if r.cpp == 1 => c,
         _ => return Err("This raw file has no colour mosaic".into()),
     };
-    let (m, wb, wb_src, light) = camera_to_xyz(&r).ok_or("There is no colour data for this camera yet")?;
     // rgb index of every mosaic site, over the visible area
-    let colour = |y: usize, x: usize| -> usize { cfg.cfa.color_at(area.y() + y, area.x() + x).min(3) };
-    let fix = |c: usize| if c == 3 { 1 } else { c };
+    let colour = |y: usize, x: usize| -> usize { match cfg.cfa.color_at(area.y() + y, area.x() + x).min(3) { 3 => 1, c => c } };
+    let (pw, ph) = (cfg.cfa.width, cfg.cfa.height);
+    let pattern: [u8; 4] = std::array::from_fn(|i| colour(i / 2, i % 2) as u8);
+    let (mut h, mut w) = (area.height(), area.width());
+    let layout = match (pw, ph) {
+        (2, 2) if matches!(pattern, [0, 1, 1, 2] | [2, 1, 1, 0] | [1, 0, 2, 1] | [1, 2, 0, 1]) => { (h, w) = (h - h % 2, w - w % 2); Layout::Bayer(pattern) }
+        (6, 6) => Layout::XTrans,
+        (4, 4) => return Err("This raw file has a 4x4 (quad) colour filter, which is not supported yet".into()),
+        _ => return Err("This sensor's colour filter layout is not supported".into()),
+    };
+    let data = r.data.as_f32();
+    let whites = r.whitelevel.as_vec();
     let mut cfa = Img::new(h, w, 1);
     let mut clip = vec![false; h * w];
     cfa.d.par_chunks_mut(w).zip(clip.par_chunks_mut(w)).enumerate().for_each(|(y, (o, k))| {
         let row = &data[(area.y() + y) * r.width + area.x()..][..w];
         for x in 0..w {
-            let (b, t) = (r.blacklevel.level(area.y() + y, area.x() + x, 0, area), white(fix(colour(y, x))));
-            o[x] = (row[x] - b) / (t - b).max(1.0);
-            k[x] = row[x] >= t * 0.995;
+            let (b, t) = (r.blacklevel.level(area.y() + y, area.x() + x, 0, area), whites[colour(y, x).min(whites.len() - 1)]);
+            o[x] = (row[x] - b) / (t as f32 - b).max(1.0);
+            k[x] = row[x] >= t as f32 * 0.995;
         }
     });
-    let mut rep = with(base, json!({"source_class": "raw-camera", "colour": {"wb": wb, "wb_source": wb_src, "white_xy": light, "path": "camera matrix (XYZ D65)"}, "lens_correction": {"applied": false, "reason": "switched off"}}));
-    let (pw, ph) = (cfg.cfa.width, cfg.cfa.height);
-    let bayer = (pw, ph) == (2, 2);
-    let pattern: [u8; 4] = std::array::from_fn(|i| fix(colour(i / 2, i % 2)) as u8);
-    let mut img = if bayer && matches!(pattern, [0, 1, 1, 2] | [2, 1, 1, 0] | [1, 0, 2, 1] | [1, 2, 0, 1]) {
-        let (eh, ew) = (h - h % 2, w - w % 2);
-        if (eh, ew) != (h, w) {
-            clip = (0..eh).flat_map(|y| clip[y * w..y * w + ew].to_vec()).collect();
-            cfa = cfa.crop(0, 0, eh, ew);
-        }
-        if let Some(n) = noise::estimate(&cfa, pattern) {
-            rep["noise"] = json!({"a": n.a, "b": n.b, "points": n.points});
-            if let Some(net) = opt.denoiser {
-                rep["denoise"] = crate::auto_denoise(net, crate::is_phone(&make), &mut cfa, pattern, n.a, n.b, &clip);
+    Ok((cfa, clip, layout))
+}
+
+/// Full RGB of an X-Trans mosaic. wb: the gains under which greys are equal; the demosaic compares channels, so they go on before it.
+fn xtrans(r: &RawImage, area: Rect, mut cfa: Img, wb: V3) -> Result<Img, String> {
+    let rawler::rawimage::RawPhotometricInterpretation::Cfa(cfg) = &r.photometric else { return Err("This raw file has no colour mosaic".into()) };
+    let cf = cfg.cfa.clone().shift(area.x(), area.y());
+    let (h, w, g) = (cfa.h, cfa.w, wb.map(|v| v as f32));
+    cfa.d.par_chunks_mut(w).enumerate().for_each(|(y, o)| o.iter_mut().enumerate().for_each(|(x, v)| *v *= g[cf.color_at(y, x).min(2)]));
+    let out = XTransMarkesteijnDemosaic::new_pass_1().demosaic(ImageRegion::new(&cfa.d, w, h, 1, whole(w, h)), &cf, &cfg.colors).map_err(fail)?;
+    let ig = g.map(|v| 1.0 / v);
+    Ok(Img { h, w, c: 3, d: out.data.iter().flat_map(|p| [p[0] * ig[0], p[1] * ig[1], p[2] * ig[2]]).collect() })
+}
+
+/// A raw file as the camera's own numbers, for measuring: no white balance, no colour matrix, no lens correction. Black is 0, white is 1.
+pub struct Native {
+    pub make: String,
+    pub model: String,
+    pub iso: Option<u32>,
+    pub exposure_s: Option<f64>,
+    /// Turned as the camera was held.
+    pub rgb: Img,
+    /// The same without noise reduction, when that was asked for.
+    pub noisy: Option<Img>,
+    pub clipped_pct: f64,
+    pub noise: Option<noise::Noise>,
+}
+
+pub fn native(path: &Path, net: Option<&crate::denoise::Net>) -> Result<Native, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("The file could not be read: {e}"))?;
+    let o = open(bytes, path)?;
+    let (cfa, clip, layout) = mosaic(&o.r, o.area)?;
+    let clipped_pct = 100.0 * clip.iter().filter(|c| **c).count() as f64 / clip.len() as f64;
+    let (mut noise, mut noisy) = (None, None);
+    let rgb = match layout {
+        Layout::Bayer(p) => {
+            if let Some(net) = net {
+                noise = noise::estimate(&cfa, p);
+                noisy = noise.map(|n| {
+                    let mut c = net.run(&cfa, p, n.a, n.b, 1.0);
+                    c.d.par_iter_mut().zip(&cfa.d).zip(&clip).for_each(|((a, b), k)| if *k { *a = *b });
+                    c
+                });
             }
+            let plain = demosaic::bayer(&cfa, p);
+            match noisy.take() { Some(c) => { noisy = Some(plain); demosaic::bayer(&c, p) } None => plain }
         }
-        demosaic::bayer(&cfa, pattern)
-    } else if (pw, ph) == (6, 6) {
-        rep["source_class"] = json!("raw-xtrans");
-        rep["note"] = json!("X-Trans sensor: Markesteijn demosaic; the AI denoise needs a Bayer mosaic, so it stays off");
-        let cf = cfg.cfa.clone().shift(area.x(), area.y());
-        // balanced first, because the demosaic compares channels
-        let g = wb.map(|v| v as f32);
-        cfa.d.par_chunks_mut(w).enumerate().for_each(|(y, o)| o.iter_mut().enumerate().for_each(|(x, v)| *v *= g[fix(colour(y, x))]));
-        let out = XTransMarkesteijnDemosaic::new_pass_1().demosaic(ImageRegion::new(&cfa.d, w, h, 1, whole(w, h)), &cf, &cfg.colors).map_err(fail)?;
-        let ig = g.map(|v| 1.0 / v);
-        Img { h, w, c: 3, d: out.data.iter().flat_map(|p| [p[0] * ig[0], p[1] * ig[1], p[2] * ig[2]]).collect() }
-    } else if (pw, ph) == (4, 4) {
-        return Err("This raw file has a 4x4 (quad) colour filter, which is not supported yet".into());
-    } else {
-        return Err("This sensor's colour filter layout is not supported".into());
+        Layout::XTrans => {
+            let wb = camera_to_xyz(&o.r).map_or([1.0; 3], |c| c.1);
+            xtrans(&o.r, o.area, cfa, wb)?
+        }
     };
-    drop(cfa);
+    Ok(Native { make: o.info.make, model: o.info.model, iso: o.iso, exposure_s: o.exposure_s, rgb: rgb.rot90(o.turns), noisy: noisy.map(|n| n.rot90(o.turns)), clipped_pct, noise })
+}
+
+pub fn load(bytes: Vec<u8>, path: &Path, opt: &Options) -> Result<Scene, String> {
+    let Opened { r, area, turns, info, capture, .. } = open(bytes, path)?;
+    let (make, model) = (&info.make, &info.model);
+    let whites = r.whitelevel.as_vec();
+    let white = |c: usize| whites[c.min(whites.len() - 1)];
+    let base = json!({"make": make, "model": model, "capture": capture, "raw": {"bits": (white(0) as f64 + 1.0).log2().ceil(), "white": white(0), "black": r.blacklevel.levels.iter().map(|v| v.as_f32()).collect::<Vec<_>>(), "matrix": r.camera_profiles.iter().map(|p| json!({"light": p.calibration_illuminant.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>(), "m": p.color_matrix})).collect::<Vec<_>>()}});
+    let with = |mut a: Value, b: Value| { a.as_object_mut().unwrap().extend(b.as_object().unwrap().clone()); a };
+
+    if r.cpp >= 3 {
+        return linear(&r, &r.data.as_f32(), area, turns, with(base, json!({"source_class": "raw-linear-dng"})));
+    }
+    let (m, wb, wb_src, light) = camera_to_xyz(&r).ok_or("There is no colour data for this camera yet")?;
+    let (mut cfa, clip, layout) = mosaic(&r, area)?;
+    let mut rep = with(base, json!({"source_class": "raw-camera", "colour": {"wb": wb, "wb_source": wb_src, "white_xy": light, "path": "camera matrix (XYZ D65)"}, "lens_correction": {"applied": false, "reason": "switched off"}}));
+    let mut img = match layout {
+        Layout::Bayer(pattern) => {
+            if let Some(n) = noise::estimate(&cfa, pattern) {
+                rep["noise"] = json!({"a": n.a, "b": n.b, "points": n.points});
+                if let Some(net) = opt.denoiser {
+                    rep["denoise"] = crate::auto_denoise(net, crate::is_phone(make), &mut cfa, pattern, n.a, n.b, &clip);
+                }
+            }
+            demosaic::bayer(&cfa, pattern)
+        }
+        Layout::XTrans => {
+            rep["source_class"] = json!("raw-xtrans");
+            rep["note"] = json!("X-Trans sensor: Markesteijn demosaic; the AI denoise needs a Bayer mosaic, so it stays off");
+            xtrans(&r, area, cfa, wb)?
+        }
+    };
     let g = wb.map(|v| v as f32);
     img.each_px(|p| (0..3).for_each(|c| p[c] *= g[c]));
     if opt.lens {
