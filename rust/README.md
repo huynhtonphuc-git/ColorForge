@@ -23,10 +23,21 @@ Every stage was compared with the Python version; film colour, tone and sharpnes
 - **"Before" picture.** Python applied the screen's brightness curve twice, which made it look washed out. The Rust version applies it once.
 - **ChromeForge's grain** has the same strength and size, but a different random pattern. NegaForge's is the same grain for grain.
 - **ReversalForge** reads a roll once, several files at a time, and keeps what it learnt in your user cache folder. It was compared with Python on artificial scans made from real film densities.
-- **CineForge** is about twice as fast, and its two vision models come with the download. A second render of a look gets a number at the end of its name, not the time.
+- **CineForge** is about twice as fast, its two vision models come with the download, and it offers more (see below). A second render of a look gets a number at the end of its name, not the time.
 - **Previews** keep full colour resolution; Python stored their colour at half size.
 - **Sensors with a 4 x 4 colour filter** that the camera did not rearrange are refused with a message.
 - Rendering runs on the processor (all cores); no graphics card is used.
+
+## New in CineForge
+
+- **New looks.** *Recommended* is brighter, keeps its highlights and has skin of its own hue. The looks beside it differ from it by rule, and black and white is one of them. *First looks* brings back the former set, *All ideas* shows every look without a fault.
+- **18 controls that work on the light of the scene**, before the picture is made for the screen, so highlights the camera recorded come back. Among them: amount of the look, background apart, colour density, skin, matte blacks, and colour filters for black and white.
+- **Two lights.** In a photo with a warm and a cool light, each can be made brighter, dimmer or another colour on its own.
+- **Your own looks.** Keep a look with its controls, or measure one in a picture you like; both are solved again for the light of every photo.
+- **Sets.** Mark photos in the strip and render one look on all of them, each solved on its own light.
+- **More file types.** HDR JPEG with a gain map, wide colour (Display P3) TIFF and JPEG XL, and a colour table (.cube) for other editors.
+
+No blur, glow, vignette or AI-made pixels: the models only measure the scene.
 
 ## Build it
 

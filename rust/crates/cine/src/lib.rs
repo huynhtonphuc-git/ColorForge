@@ -1,5 +1,6 @@
 //! CineForge: reads a photo's scene, offers about five cinematic looks with the recommended one first, and renders the chosen one.
 //! The engine is the CineForge engine of ColorForge 2.0. Models measure the scene; fixed operators make every pixel.
+mod adjust;
 mod color;
 mod critic;
 mod film;
@@ -8,11 +9,14 @@ mod look;
 mod plan;
 mod stats;
 pub mod vision;
+mod recipe;
 
 use cf_core::fast::Fast;
-use cf_core::{wheels::Wheels, Img};
-pub use grade::{to8, Params};
+pub use adjust::{Adjust, Know, CONTROLS, FILTERS};
+use cf_core::Img;
+pub use grade::{headroom, to8, Out, Params};
 pub use look::Spec;
+pub use recipe::{Recipe, Sketch};
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -41,15 +45,17 @@ pub struct Options {
     pub films: usize,
     /// the engine's new colour operators
     pub fresh: bool,
+    /// every idea, alike or not
+    pub all: bool,
 }
 
 impl Options {
     pub fn read(v: &Value) -> Options {
-        Options { strength: v["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0), tonal: v["tonal"].as_str().and_then(look::tonal).map(|t| t.name), films: v["n_film"].as_f64().unwrap_or(2.0).clamp(0.0, 3.0) as usize, fresh: v["fresh"].as_bool().unwrap_or(false) }
+        Options { strength: v["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0), tonal: v["tonal"].as_str().and_then(look::tonal).map(|t| t.name), films: v["n_film"].as_f64().unwrap_or(2.0).clamp(0.0, 3.0) as usize, fresh: v["fresh"].as_bool().unwrap_or(false), all: v["all"].as_bool().unwrap_or(false) }
     }
 
     pub fn show(&self) -> Value {
-        json!({"strength": self.strength, "tonal": self.tonal.unwrap_or("auto"), "n_film": self.films})
+        json!({"strength": self.strength, "tonal": self.tonal.unwrap_or("auto"), "n_film": self.films, "fresh": self.fresh, "all": self.all})
     }
 }
 
@@ -64,12 +70,19 @@ pub struct Look {
     pub params: Params,
 }
 
+#[derive(Clone)]
 pub struct Preview {
     pub h: usize,
     pub w: usize,
     /// 8-bit sRGB: the photo without a look first, then look 1, 2, ...
     pub tiles: Vec<Vec<u8>>,
     pub looks: Vec<Look>,
+    pub know: Know,
+    strength: f64,
+    /// the photo and its depth map at this size
+    photo: Img,
+    near: Option<(Img, f64)>,
+    full: Option<Img>,
 }
 
 /// Scene light from the exposure, EV at ISO 100.
@@ -126,24 +139,36 @@ impl Engine {
                 p
             } else {
                 let mut p = plan::solve(&small, &s, &spec, k, 3);
-                if let Some((n, r)) = near { plan::Depth::plan(&small, n, r, k).put(&mut p, 1.0) }
+                if let Some((n, r)) = near { plan::Depth::plan(&small, n, r, k, o.fresh).put(&mut p, 1.0) }
                 p
             };
             let tile = to8(&grade::render(&im, &params, full.as_ref().filter(|_| depth)));
             (Look { id: i + 1, label, note, depth, spec, params }, tile)
         }).collect();
-        if o.fresh && k > 0.0 { done = self.choices(done, &im, &critic::Scene { proxy: &small, stats: &s, near: near.as_ref().map(|(n, r)| (n, *r)), seen }, tonal, k, full.as_ref()) }
+        if o.fresh && k > 0.0 { done = self.choices(done, &im, &critic::Scene { proxy: &small, stats: &s, near: near.as_ref().map(|(n, r)| (n, *r)), seen }, tonal, k, full.as_ref(), o.all) }
         let (looks, mut tiles): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         tiles.insert(0, to8(&base));
-        Preview { h: im.h, w: im.w, tiles, looks }
+        let know = Know { peak: grade::scene_white(&small), depth: near.as_ref().map(|(n, r)| plan::Depth::plan(&small, n, *r, 1.0, o.fresh)).unwrap_or_default(), lights: adjust::Lights::of(&im) };
+        Preview { h: im.h, w: im.w, tiles, looks, know, strength: k, photo: im, near, full }
+    }
+
+    /// One recipe solved for a new photo, for a render at full size.
+    pub fn cook(&self, scene: &Img, kept: &Recipe, strength: f64) -> (Look, Know) {
+        let im = proxy(scene, SIDE);
+        let small = proxy(&im, 384.0);
+        let peak = grade::scene_white(&small);
+        let near = self.depth.as_ref().map(|d| d.nearness(&grade::render(&im, &Params::neutral(&small), None)));
+        let params = kept.cook(&critic::Scene { proxy: &small, stats: &Stats::of(&small), near: near.as_ref().map(|(n, r)| (n, *r)), seen: None }, strength);
+        let depth = near.as_ref().map(|(n, r)| plan::Depth::plan(&small, n, *r, 1.0, kept.spec.fresh)).unwrap_or_default();
+        (Look { id: 0, label: kept.name.clone(), note: String::new(), depth: !params.no_depth(), spec: kept.spec.clone(), params }, Know { peak, depth, lights: adjust::Lights::of(&im) })
     }
 
     /// The recommended look, its gentle version, really different looks, the film colours, and black and white last.
-    fn choices(&self, done: Vec<(Look, Vec<u8>)>, im: &Img, c: &critic::Scene, t: &look::Tonal, strength: f64, full: Option<&Img>) -> Vec<(Look, Vec<u8>)> {
+    fn choices(&self, done: Vec<(Look, Vec<u8>)>, im: &Img, c: &critic::Scene, t: &look::Tonal, strength: f64, full: Option<&Img>, all: bool) -> Vec<(Look, Vec<u8>)> {
         let gentle = done[1..].iter().position(|l| l.0.spec.cine == LIGHT).map(|i| i + 1);
         let films: Vec<usize> = (1..done.len()).filter(|&i| done[i].0.label.starts_with("film colour")).collect();
         let shown: Vec<&Params> = std::iter::once(0).chain(gentle).chain(films.iter().copied()).map(|i| &done[i].0.params).collect();
-        let mut more: Vec<(Look, Vec<u8>)> = critic::others(c, t, strength, &self.models, &shown).into_par_iter().map(|(label, note, spec, params)| {
+        let mut more: Vec<(Look, Vec<u8>)> = critic::others(c, t, strength, &self.models, &shown, all).into_par_iter().map(|(label, note, spec, params)| {
             let depth = full.is_some();
             let tile = to8(&grade::render(im, &params, full));
             (Look { id: 0, label, note, depth, spec, params }, tile)
@@ -163,56 +188,83 @@ impl Engine {
     }
 
     /// The look at the photo's full size, display-coded sRGB 0..1.
-    pub fn finish(&self, scene: &Img, l: &Look) -> Img {
-        let near = self.depth.as_ref().filter(|_| l.depth).map(|d| {
+    pub fn finish(&self, scene: &Img, l: &Look) -> Img { self.develop(scene, l, &Know::default(), &Adjust::default(), Out::Srgb) }
+
+    /// The same with the user's controls, for any kind of file.
+    pub fn develop(&self, scene: &Img, l: &Look, k: &Know, a: &Adjust, out: Out) -> Img {
+        let p = a.params(&l.params, k);
+        let near = self.depth.as_ref().filter(|_| !p.no_depth()).map(|d| {
             let base = grade::render(&proxy(scene, SIDE), &Params::neutral(&proxy(scene, 384.0)), None);
             grade::full_map(&d.nearness(&base).0, scene)
         });
-        grade::render(scene, &l.params, near.as_ref())
+        develop(scene, &p, near.as_ref(), k, a, out)
     }
 }
 
-/// The user's own grade on a look: exposure in stops, the rest -100..100, and three colour wheels.
-#[derive(Clone, Default, Debug, PartialEq)]
-pub struct Grade {
-    v: [f64; 8],
-    wheels: Wheels,
+fn develop(x: &Img, p: &Params, near: Option<&Img>, k: &Know, a: &Adjust, out: Out) -> Img {
+    if a.is_off() {
+        let mut o = grade::linear(x, p, near);
+        grade::show(&mut o, &p.display, out);
+        return o;
+    }
+    let mut lit = x.clone();
+    a.relight(&mut lit, k);
+    let mut o = grade::linear(&lit, p, near);
+    a.light(&mut o, true);
+    grade::show(&mut o, &p.display, out);
+    o
 }
 
-const SLIDERS: [&str; 8] = ["exposure", "temp", "tint", "contrast", "highlights", "midtones", "shadows", "saturation"];
-const WHEELS: [[&str; 2]; 3] = [["hl_hue", "hl_amt"], ["mid_hue", "mid_amt"], ["sh_hue", "sh_amt"]];
-/// Centre and width in stops about grey (`assumption`, by eye): highlights, midtones, shadows.
-const ZONES: [(f32, f32); 3] = [(2.0, 1.2), (0.0, 1.2), (-3.0, 1.5)];
-
-impl Grade {
-    pub fn read(v: &Value) -> Grade {
-        let n = |k: &str, hi: f64| v[k].as_f64().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-100.0, hi);
-        Grade { v: SLIDERS.map(|k| n(k, 100.0)), wheels: Wheels(WHEELS.map(|[h, a]| (n(h, 360.0), n(a, 100.0)))) }
+impl Preview {
+    /// A look with the user's controls, 8-bit, at this size. Look 0 is the photo without a look.
+    pub fn tile(&self, id: usize, a: &Adjust) -> Option<Vec<u8>> {
+        if a.is_off() { return self.tiles.get(id).cloned() }
+        let plain = Params { display: grade::Display { peak_in: self.know.peak, ..Default::default() }, ..Default::default() };
+        let p = a.params(if id == 0 { &plain } else { &self.looks.iter().find(|l| l.id == id)?.params }, &self.know);
+        Some(to8(&develop(&self.photo, &p, self.full.as_ref().filter(|_| !p.no_depth()), &self.know, a, Out::Srgb)))
     }
 
-    /// Every control by name.
-    pub fn show(&self) -> serde_json::Map<String, Value> {
-        SLIDERS.iter().copied().zip(self.v).chain(WHEELS.iter().zip(self.wheels.0).flat_map(|(k, w)| [(k[0], w.0), (k[1], w.1)])).map(|(k, v)| (k.to_string(), json!(v))).collect()
+    /// A kept look, or one measured in a picture, added as the last look. Returns its number.
+    pub fn add(&mut self, r: &Recipe, note: &str) -> usize {
+        let small = proxy(&self.photo, 384.0);
+        let params = r.cook(&critic::Scene { proxy: &small, stats: &Stats::of(&small), near: self.near.as_ref().map(|(n, r)| (n, *r)), seen: None }, self.strength);
+        let depth = !params.no_depth();
+        self.tiles.push(to8(&grade::render(&self.photo, &params, self.full.as_ref().filter(|_| depth))));
+        let id = self.looks.len() + 1;
+        self.looks.push(Look { id, label: r.name.clone(), note: note.into(), depth, spec: r.spec.clone(), params });
+        id
     }
 
-    pub fn is_off(&self) -> bool { self.v == [0.0; 8] && self.wheels.0.iter().all(|w| w.1 == 0.0) }
+    /// A look of this photo as a recipe for other photos.
+    pub fn recipe(&self, id: usize, name: &str, a: &Adjust) -> Option<Recipe> {
+        let l = self.looks.iter().find(|l| l.id == id)?;
+        let mine = self.know.depth.ev * self.strength;
+        Some(Recipe { name: name.into(), spec: l.spec.clone(), depth: if !l.depth { 0.0 } else if mine > 1e-3 { (l.params.depth_ev / mine).clamp(0.0, 1.5) } else { 1.0 }, mono: l.params.mono, grade: Value::Object(a.show()) })
+    }
 
-    /// x: display-coded sRGB 0..1. Works on log light about 18 % grey.
-    pub fn apply(&self, x: &mut Img) {
-        if self.is_off() { return }
-        let [ev, temp, tint, contrast, hi, mid, sh, sat] = self.v.map(|v| v as f32);
-        let wb = [ev + 0.005 * (temp + 0.5 * tint), ev - 0.005 * tint, ev + 0.005 * (0.5 * tint - temp)];
-        let lift = [hi, mid, sh].map(|v| 0.0075 * v);
-        x.each_px(|p| {
-            for (v, w) in p.iter_mut().zip(wb) { *v = ((color::eotf(*v as f64).max(1e-6) / 0.18).qlog2().max(-12.0)) as f32 + w }
-            let y = (p[0] + p[1] + p[2]) / 3.0;
-            let d = y * 0.005 * contrast + ZONES.iter().zip(lift).map(|((c, w), k)| if k == 0.0 { 0.0 } else { (-0.5 * ((y - c) / w).powi(2)).qexp() * k }).sum::<f32>();
-            p.iter_mut().for_each(|v| *v += d);
-        });
-        if self.wheels.0.iter().any(|w| w.1 != 0.0) { *x = self.wheels.apply(x, 0.0, ZONES, 0.35) }
-        x.each_px(|p| {
-            let m = (p[0] + p[1] + p[2]) / 3.0;
-            p.iter_mut().for_each(|v| *v = color::oetf((0.18 * ((m + (*v - m) * (1.0 + sat / 100.0)) as f64).qexp2()).clamp(0.0, 1.0)) as f32);
-        });
+    /// The look as a colour table for other editors, from this app's plain sRGB picture to the graded one. A table knows only a
+    /// pixel's colour: what follows regions, depth or the two lights is left out.
+    pub fn cube(&self, l: &Look, a: &Adjust) -> String {
+        const N: usize = 33;
+        let (plain, back) = (grade::Display { peak_in: self.know.peak, ..Default::default() }, cf_core::color::inv(&color::K.srgb));
+        let c = grade::Curve2::new(&plain);
+        // the scene light that the plain picture shows as this colour
+        let scene = |v: [f64; 3]| {
+            let v = cf_core::color::apply(&back, v.map(color::eotf));
+            let t = color::luma(v).clamp(1e-9, 1.0);
+            let (mut lo, mut hi) = (1e-7f64, plain.peak_in);
+            for _ in 0..50 { let m = (lo * hi).sqrt(); if c.at(m) < t { lo = m } else { hi = m } }
+            let [l, a, b] = color::to_lab(v);
+            let k = 1.0 / (1.0 - color::smooth(t, plain.white_desat_start, 1.0)).max(0.35);
+            color::from_lab([l, a * k, b * k]).map(|v| (v * (lo * hi).sqrt() / t) as f32)
+        };
+        let at = |i: usize| i as f64 / (N - 1) as f64;
+        let mut x = Img { h: N * N, w: N, c: 3, d: (0..N * N * N).flat_map(|i| scene([at(i % N), at(i / N % N), at(i / N / N)])).collect() };
+        let p = Params { local_tone: 0.0, local_contrast: 1.0, ..a.params(&l.params, &self.know) };
+        x = grade::linear(&x, &p, None);
+        a.light(&mut x, false);
+        grade::display(&mut x, &p.display);
+        let rows: String = x.d.chunks_exact(3).map(|p| format!("{:.6} {:.6} {:.6}\n", p[0], p[1], p[2])).collect();
+        format!("# {} by ColorForge CineForge. For sRGB pictures.\nTITLE \"{}\"\nLUT_3D_SIZE {N}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n{rows}", l.label, l.label.replace('"', "'"))
     }
 }

@@ -70,7 +70,7 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
 .cap b{display:block;font-weight:500;font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cap small{display:block;color:#b5ab9c;font-size:11.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pane.sel .cap b{color:var(--cine2)}
-.tiles{flex:none;display:flex;justify-content:center;gap:8px;padding:0 12px 12px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.tiles{flex:none;display:flex;justify-content:safe center;gap:8px;padding:0 12px 12px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .tile{flex:1 1 0;min-width:160px;max-width:min(300px,26vh);display:flex;flex-direction:column;text-align:left;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
 .tile img{width:100%;aspect-ratio:var(--ar,1.5);object-fit:contain;background:#000;display:block}
 .tile .cap{min-height:64px;flex:1}.tile .cap b{font-size:12px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.tile .cap small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -112,6 +112,12 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
 .sec h3 .rst{margin-left:auto;font:10px var(--mono);color:var(--faint);text-transform:none;letter-spacing:0}.sec h3 .rst:hover{color:var(--cine2)}
 .row.moved output{color:var(--amber2)}
 .gap{flex:none;display:flex;align-items:center;font:9.5px var(--mono);color:var(--cine2);writing-mode:vertical-rl;transform:rotate(180deg);padding:0 5px;text-align:center}
+.grp{border-top:1px solid var(--line);padding:8px 0 2px}.grp:first-child{border-top:0;padding-top:0}.grp summary{cursor:pointer;font-size:12px;color:var(--text);margin-bottom:8px;list-style:none;display:flex;align-items:center;gap:7px}
+.grp summary::before{content:'';border:solid var(--muted);border-width:0 1.5px 1.5px 0;padding:2.5px;transform:rotate(-45deg)}.grp[open] summary::before{transform:rotate(45deg)}.grp summary em{margin-left:auto;font:normal 10px var(--mono);color:var(--amber2)}
+.grp.off input,.row.off,.row.off+input{opacity:.35;pointer-events:none}.grp .note{margin:0 0 10px}
+.fr img{pointer-events:none}.fr .pick{left:auto;bottom:auto;padding:0;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#0009;border:1.5px solid #fffb;opacity:0}.fr:hover .pick,.fr.mark .pick{opacity:1}.fr.mark .pick{background:var(--cine);border-color:#04181c}
+.keep{display:flex;gap:6px;margin-top:8px}.keep input{flex:1;min-width:0;padding:7px 9px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font:inherit;user-select:text}.keep .btn{width:auto;flex:none}
+.tag.own{color:var(--amber2);border-color:#5a4a2c}#ownLooks .btn{margin-top:8px}.grp .wheels{padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -131,6 +137,8 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
       <div id="inputInfo"><p class="note">Raw files only: phone raw or camera raw (DNG, ARW, CR3, NEF, RAF...). Or drop a file on the stage.</p></div>
     </section>
     <section class="sec"><h3><i>2</i>Looks</h3>
+      <div id="setRow" hidden><div class="row"><span>Offer</span><output id="setV"></output></div>
+      <div class="seg" id="lookset" role="group" aria-label="Which looks are offered"></div></div>
       <div class="row"><span>Strength</span><output id="strV">100%</output></div>
       <input type="range" id="str" min="0" max="100" step="5" value="100" aria-label="Strength of every stylistic move">
       <div class="row"><span>Light</span><output id="tonV"></output></div>
@@ -138,7 +146,12 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
       <div class="row"><span>Film colours</span><output id="nfV">2</output></div>
       <div class="seg" id="nfilm" role="group" aria-label="Number of film colour looks"></div>
       <button class="btn" id="rerun" disabled>Solve the looks again</button>
-      <p class="note" id="optNote">The engine measures the photo and solves each look for it, in about 11 seconds. These three settings are the engine's own; changing one means solving again. There are no per-look sliders: a solved look is rendered as it is.</p>
+      <div id="ownLooks" hidden>
+        <button class="btn" id="fromPic" disabled title="Measures the tone and the colours of a picture you like and solves your photo toward them. Nothing of the picture itself is copied">Look from a picture…</button><input type="file" id="pic" accept="image/*" hidden>
+        <button class="btn" id="keepLook" disabled title="Keeps the look on the stage, with your controls, for every photo you open">Keep this look</button>
+        <div class="keep" id="keepBox" hidden><input id="keepName" maxlength="60" aria-label="Name of the look" placeholder="Name"><button class="btn" id="keepOk">Keep</button></div>
+      </div>
+      <p class="note" id="optNote">The engine measures the photo and solves each look for it. Changing a setting here means solving again; the controls on the right work at once.</p>
     </section>
     <section class="sec" style="border-bottom:0"><h3>Engine parts</h3><ul class="parts" id="parts"></ul>
       <p class="note">The models only measure the photo. Fixed operators do the grading: tone, colour separation and clean highlights. No blur, glow or vignette.</p></section>
@@ -157,12 +170,13 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
 
   <aside class="side right">
     <section class="sec"><h3><i>3</i>Calibrate<button class="rst" id="gradeReset">reset</button></h3><div id="calibrate"></div>
-      <p class="note">Your own grade on the chosen look, after the engine: in linear light about 18 % grey. All at 0 = the engine's look. The Original pane stays ungraded.</p></section>
+      <p class="note" id="calNote">Your own grade on the chosen look, after the engine: in linear light about 18 % grey. All at 0 = the engine's look. The Original pane stays ungraded.</p></section>
     <section class="sec" style="border-bottom:0"><h3><i>4</i>Render</h3>
       <div class="chosen" id="chosen">No look chosen yet.</div>
       <div class="out" id="formats" role="radiogroup" aria-label="Output format"></div>
       <button class="render" id="render" disabled>Render full size</button>
-      <p class="note" id="renderNote">Full size is the photo's own pixel size, in sRGB. The looks stay here afterwards, so another one can be rendered without solving again.</p>
+      <button class="btn" id="renderSet" hidden style="margin-top:8px"></button>
+      <p class="note" id="renderNote">Full size is the photo's own pixel size. The looks stay here afterwards, so another one can be rendered without solving again.<span id="setNote" hidden> Mark photos in the strip (the ring in the corner, or Ctrl+click) to render the same look on a whole set: each is solved on its own light, so they match.</span></p>
       <div class="done" id="done"></div>
     </section>
   </aside>
@@ -176,6 +190,7 @@ const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/js
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let S={},gen=-1,sel=null,fmt='jpeg',curPath=null,built=false,modPosted=false,busyStart=0,what='',acted=0;
 const opts={strength:1,tonal:'auto',n_film:2,denoise:'auto',lens:true};
+const marked=new Set(), more=()=>!!(S.cine&&S.cine.controls); // more: the engine with scene-light controls, own looks and sets
 const photo=()=>S.cine&&S.cine.photo;
 const look=()=>photo()&&photo().looks.find(l=>l.id===sel);
 
@@ -183,21 +198,42 @@ const look=()=>photo()&&photo().looks.find(l=>l.id===sel);
 const GCAL=[['exposure','Exposure',-3,3,.05,v=>(v>0?'+':'')+v.toFixed(2)+' EV'],['temp','Temperature',-100,100,1],['tint','Tint',-100,100,1],['contrast','Contrast',-100,100,1],
   ['highlights','Highlights',-100,100,1],['midtones','Midtones',-100,100,1],['shadows','Shadows',-100,100,1],['saturation','Saturation',-100,100,1]];
 const grade={hl_hue:0,hl_amt:0,mid_hue:0,mid_amt:0,sh_hue:0,sh_amt:0};const gEls={};
-const gq=()=>Object.entries(grade).filter(([k,v])=>v).map(([k,v])=>`&${k}=${(+v).toFixed(2)}`).join('');
-let gTimer=0;const regrade=()=>{clearTimeout(gTimer);gTimer=setTimeout(()=>{if(look())$('big').src=`/api/cine/look.jpg?id=${sel}&g=${gen}${gq()}`},60)};
-GCAL.forEach(([k,l,mn,mx,st,f])=>{grade[k]=0;f=f||(v=>(v>0?'+':'')+Math.round(v));const r=el('div','row',`<span>${l}</span><output></output>`),i=el('input');i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=0;i.setAttribute('aria-label',l);
+const gq=()=>(more()?'&live=1':'')+Object.entries(grade).filter(([k,v])=>v).map(([k,v])=>`&${k}=${typeof v==='string'?v:(+v).toFixed(2)}`).join('');
+// one picture at a time: the next is asked for when the last has come, so a moving slider never queues up work
+let gTimer=0,gBusy=false,gNext=false;const regrade=()=>{paintMoved();clearTimeout(gTimer);gTimer=setTimeout(()=>{if(!look())return;if(gBusy){gNext=true;return}
+  const u=`/api/cine/look.jpg?id=${sel}&g=${gen}${gq()}`,i=new Image();gBusy=true;i.onload=i.onerror=()=>{gBusy=false;if(i.naturalWidth)$('big').src=u;if(gNext){gNext=false;regrade()}};i.src=u},40)};
+const addSlider=(box,[k,l,mn,mx,st,f,what])=>{grade[k]=0;f=f||(v=>(v>0?'+':'')+Math.round(v));const r=el('div','row',`<span>${l}</span><output></output>`),i=el('input');r.title=i.title=what||'';i.dataset.k=k;i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=0;i.setAttribute('aria-label',l);
   const show=()=>{r.querySelector('output').textContent=f(+i.value);r.classList.toggle('moved',+i.value!==0)};i.oninput=()=>{grade[k]=+i.value;show();regrade()};i.ondblclick=()=>{i.value=0;i.oninput()};show();
-  gEls[k]={set:v=>{i.value=v;show()}};$('calibrate').append(r,i)});
-const W=colourWheels($('calibrate'),grade,regrade);
-$('gradeReset').onclick=()=>{GCAL.forEach(([k])=>{grade[k]=0;gEls[k].set(0)});W.reset();regrade()};
+  gEls[k]={set:v=>{i.value=v;show()},row:r};box.append(r,i)};
+let W=null;
+function buildGrade(){const c=S.cine.controls,cal=$('calibrate');if(!c){GCAL.forEach(g=>addSlider(cal,g));W=colourWheels(cal,grade,regrade);return}
+  const groups={};c.forEach(x=>{let g=groups[x.group];if(!g){g=groups[x.group]=el('details','grp',`<summary>${x.group}<em></em></summary>`);g.dataset.g=x.group;g.open=x.group==='Look'||x.group==='Light';cal.append(g);
+      if(x.group==='Two lights')g.append(el('p','note'))}
+    addSlider(g,[x.id,x.name,x.min,x.max,x.step,x.id==='exposure'?GCAL[0][5]:null,x.what])});
+  const f=el('div','','<div class="row"><span>Filter</span></div><div class="seg" role="group" aria-label="Filter before black and white film"></div>');f.id='filters';f.hidden=true;
+  S.cine.filters.forEach(x=>{const b=el('button','',x.id[0].toUpperCase()+x.id.slice(1));b.dataset.id=x.id;b.title='Black and white seen through '+x.name;b.onclick=()=>{grade.filter=grade.filter===x.id?'':x.id;paintFilter();regrade()};f.lastChild.append(b)});groups.Look.append(f);
+  W=colourWheels(groups.Colour,grade,regrade);
+  $('calNote').textContent='Your own grade on the chosen look. It works on the light of the scene, before the picture is made for the screen, so recorded highlights come back. Double-click a slider to reset it. All at 0 = the engine\'s look.'}
+const paintFilter=()=>document.querySelectorAll('#filters button').forEach(b=>b.classList.toggle('on',b.dataset.id===grade.filter));
+function setGrade(v){Object.keys(grade).forEach(k=>grade[k]=k==='filter'?'':0);Object.assign(grade,v||{});Object.entries(gEls).forEach(([k,e])=>e.set(grade[k]||0));W.redraw();paintFilter();paintMoved()}
+function paintMoved(){document.querySelectorAll('.grp').forEach(g=>{const n=[...g.querySelectorAll('input')].filter(i=>+i.value!==0).length+(g.dataset.g==='Colour'?['hl','mid','sh'].filter(z=>grade[z+'_amt']).length:0);g.querySelector('em').textContent=n?n+' moved':''})}
+// what this photo or look has no use for is greyed, with the reason
+function paintControls(){const p=photo(),l=look();if(!p||!l||!more())return;const g=document.querySelector('.grp[data-g="Two lights"]');g.classList.toggle('off',!p.two_lights);
+  g.querySelector('.note').textContent=p.two_lights?'This photo has a warm and a cool light. Each can be made brighter or dimmer, and given another colour, on its own.':'One light makes this whole picture, so there is nothing to part.';
+  gEls.depth.row.classList.toggle('off',!p.depth);$('filters').hidden=!l.mono}
+$('gradeReset').onclick=()=>{if(W){setGrade({});regrade()}};
 
-// ---- options (the engine's own three arguments)
+// ---- options (the engine's own arguments)
+const SETS=[['new','Suggested','The recommended look and a few that really differ from it'],['all','All ideas','Every look without a fault, alike or not'],['classic','First looks','The looks of the first CineForge engine']];
+const setOf=o=>o.fresh?(o.all?'all':'new'):'classic';
 function paintOpts(){$('str').value=Math.round(opts.strength*100);$('strV').textContent=Math.round(opts.strength*100)+'%';$('nfV').textContent=opts.n_film;
   [...$('tonal').children].forEach(b=>b.classList.toggle('on',b.dataset.id===opts.tonal));[...$('nfilm').children].forEach(b=>b.classList.toggle('on',+b.dataset.n===opts.n_film));
   const t=S.cine&&S.cine.tonal.find(x=>x.id===opts.tonal);$('tonV').textContent=opts.tonal==='auto'?(photo()&&photo().ev100!=null?'auto · EV '+photo().ev100:'auto'):t?t.name:'';
-  const p=photo(),o=p&&p.options,due=!!o&&(Math.abs(o.strength-opts.strength)>1e-6||o.tonal!==opts.tonal||o.n_film!==opts.n_film);
+  const p=photo(),o=p&&p.options,due=!!o&&(Math.abs(o.strength-opts.strength)>1e-6||o.tonal!==opts.tonal||o.n_film!==opts.n_film||more()&&setOf(o)!==setOf(opts));
+  if(more()){const m=SETS.find(x=>x[0]===setOf(opts));$('setV').textContent=m[1].toLowerCase();[...$('lookset').children].forEach(b=>b.classList.toggle('on',b.dataset.id===m[0]));$('fromPic').disabled=!p||S.busy;$('keepLook').disabled=!p||S.busy||!look()}
   $('rerun').disabled=!p||S.busy;$('rerun').classList.toggle('due',due&&!S.busy);$('rerun').textContent=due?'Solve the looks with these settings':'Solve the looks again'}
-function buildStatic(){const c=S.cine;Object.assign(opts,c.defaults);
+function buildStatic(){const c=S.cine;Object.assign(opts,c.defaults);buildGrade();
+  if(more()){$('setRow').hidden=$('ownLooks').hidden=$('setNote').hidden=false;SETS.forEach(([id,name,what])=>{const b=el('button','',name);b.dataset.id=id;b.title=what;b.onclick=()=>{opts.fresh=id!=='classic';opts.all=id==='all';paintOpts()};$('lookset').append(b)})}
   $('tonal').innerHTML='';c.tonal.forEach(t=>{const b=el('button','',t.name);b.dataset.id=t.id;b.title=t.id==='auto'?'The engine reads day, dusk or night from the exposure data':'Tell the engine this is '+t.name.toLowerCase();b.onclick=()=>{opts.tonal=t.id;paintOpts()};$('tonal').append(b)});
   $('nfilm').innerHTML='';[0,1,2,3].forEach(n=>{const b=el('button','',String(n));b.dataset.n=n;b.title=n+' film colour look'+(n===1?'':'s')+' after the cinema looks';b.onclick=()=>{opts.n_film=n;paintOpts()};$('nfilm').append(b)});
   $('formats').innerHTML='';c.formats.forEach(f=>{const b=el('button',f.id===fmt?'on':'',`<i></i><span><b>${f.name}</b><small>${f.detail}</small></span>`);b.setAttribute('role','radio');b.onclick=()=>{fmt=f.id;[...$('formats').children].forEach(x=>x.classList.toggle('on',x===b));paintChosen()};$('formats').append(b)});
@@ -206,27 +242,46 @@ function paintParts(){$('parts').innerHTML='';S.cine.models.forEach(m=>{$('parts
 $('str').oninput=()=>{opts.strength=$('str').value/100;paintOpts()};
 $('rerun').onclick=()=>{if(!photo()||S.busy)return;what='looks';keepSel=true;post('/api/cine/preview',opts);S.busy=true;acted=Date.now();showBusy()};
 
+// ---- the user's own looks
+function ownLook(b){if(!photo()||S.busy)return;what='looks';newest=true;post('/api/cine/look',b);S.busy=true;acted=Date.now();showBusy()}
+let newest=false;
+$('fromPic').onclick=()=>$('pic').click();
+$('pic').onchange=()=>{const f=$('pic').files[0];$('pic').value='';if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
+  i.onload=()=>{const k=Math.min(1,180/Math.max(i.naturalWidth,i.naturalHeight)),c=el('canvas');c.width=Math.max(16,Math.round(i.naturalWidth*k));c.height=Math.max(16,Math.round(i.naturalHeight*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(i,0,0,c.width,c.height);
+    const d=x.getImageData(0,0,c.width,c.height).data,px=[];for(let n=0;n<d.length;n+=4)px.push(d[n],d[n+1],d[n+2]);URL.revokeObjectURL(u);ownLook({do:'picture',name:f.name.replace(/\.[^.]+$/,'').slice(0,60),picture:{h:c.height,w:c.width,px}})};
+  i.onerror=()=>{URL.revokeObjectURL(u);$('toast').hidden=false;$('toast').textContent='This picture could not be opened. JPEG, PNG and WebP work everywhere.';setTimeout(()=>$('toast').hidden=true,5000)};i.src=u};
+$('keepLook').onclick=()=>{const l=look();if(!l)return;$('keepBox').hidden=!$('keepBox').hidden;if(!$('keepBox').hidden){$('keepName').value=l.own?l.label:'My '+l.label.toLowerCase();$('keepName').focus();$('keepName').select()}};
+$('keepOk').onclick=()=>{$('keepBox').hidden=true;ownLook({do:'keep',look:sel,name:$('keepName').value,grade})};
+$('keepName').onkeydown=e=>{if(e.key==='Enter')$('keepOk').click();if(e.key==='Escape')$('keepBox').hidden=true};
+function forget(name){if(S.busy)return;what='looks';keepSel=true;post('/api/cine/look',{do:'forget',name});S.busy=true;acted=Date.now();showBusy()}
+
 // ---- looks
-function select(id){sel=id;const l=look();if(!l)return;[...$('tiles').children].forEach(t=>{const on=+t.dataset.id===id;t.classList.toggle('on',on);t.setAttribute('aria-checked',on)});
+let selName='';let stash=null; // the page's controls while a look that brings its own is on the stage
+function select(id){const was=look();sel=id;const l=look();if(!l)return;selName=l.label;
+  if(more()&&was!==l){if(l.grade&&Object.keys(l.grade).length){if(!stash)stash={...grade};setGrade(l.grade)}else if(stash){setGrade(stash);stash=null}}paintControls();[...$('tiles').children].forEach(t=>{const on=+t.dataset.id===id;t.classList.toggle('on',on);t.setAttribute('aria-checked',on)});
   $('big').src=`/api/cine/look.jpg?id=${id}&g=${gen}${gq()}`;$('bigL').textContent=`${l.id}  ${l.label}`;$('bigN').textContent=l.note;$('bigN').title=l.note;paintChosen()}
 function paintChosen(){const l=look(),p=photo();if(!l){$('chosen').textContent='No look chosen yet.';$('render').disabled=true;return}
-  const f=S.cine.formats.find(x=>x.id===fmt);$('chosen').innerHTML=`<b>${l.id}  ${esc(l.label)}</b><br>${p.width} × ${p.height} px · ${f.name}, ${f.bits}-bit`+(l.depth?'<br>Depth look: the depth map is measured again at full size, so this render takes about twice as long.':'');
-  $('render').disabled=!!S.busy;$('render').textContent=`Render look ${l.id} at full size`}
+  const f=S.cine.formats.find(x=>x.id===fmt);$('chosen').innerHTML=`<b>${l.id}  ${esc(l.label)}</b><br>${f.bits?`${p.width} × ${p.height} px · ${f.name}, ${f.bits}-bit`:f.name}`+(l.depth?'<br>Depth look: the depth map is measured again at full size, so this render takes about twice as long.':'');
+  $('render').disabled=!!S.busy;$('render').textContent=f.id==='cube'?`Write look ${l.id} as a table`:`Render look ${l.id} at full size`;
+  if(l.own){const a=el('a','link','Remove from my looks');a.href='#';a.onclick=e=>{e.preventDefault();forget(l.label)};$('chosen').append(el('br'),a)}
+  const n=marked.size;$('renderSet').hidden=!n||f.id==='cube';$('renderSet').disabled=!!S.busy;$('renderSet').textContent=`Render this look on ${n} marked photo${n===1?'':'s'}`}
 function buildLooks(){const p=photo(),box=$('tiles');box.innerHTML='';box.style.setProperty('--ar',Math.min(1.78,Math.max(1,p.width/p.height)).toFixed(3));  /* the tile's picture box follows the photo's shape; an upright photo gets a square box */
-  p.looks.forEach(l=>{const r=p.renders[l.id];const b=el('button','tile',`<img alt="" draggable="false" src="/api/cine/look.jpg?id=${l.id}&g=${gen}"><div class="cap"><b>${l.id}  ${esc(l.label)}</b><small>${esc(l.note)}</small><div class="tags">${l.recommended?'<span class="tag rec">recommended</span>':''}${r?'<span class="tag done">rendered</span>':''}</div></div>`);
+  p.looks.forEach(l=>{const r=p.renders[l.id];const b=el('button','tile',`<img alt="" draggable="false" src="/api/cine/look.jpg?id=${l.id}&g=${gen}"><div class="cap"><b>${l.id}  ${esc(l.label)}</b><small>${esc(l.note)}</small><div class="tags">${l.recommended?'<span class="tag rec">recommended</span>':''}${l.own?`<span class="tag own">${l.own==='kept'?'my look':'from a picture'}</span>`:''}${r?'<span class="tag done">rendered</span>':''}</div></div>`);
     b.dataset.id=l.id;b.setAttribute('role','radio');b.title=l.label+'\n'+l.note;b.onclick=()=>select(l.id);box.append(b)});
   $('neutral').src=`/api/cine/look.jpg?id=0&g=${gen}`;$('empty').hidden=true;$('pair').hidden=false;box.hidden=false;
-  const keep=p.looks.find(l=>l.id===sel&&keepSel);select(keep?keep.id:(p.looks.find(l=>l.recommended)||p.looks[0]).id);keepSel=false}
+  const keep=p.looks.find(l=>newest&&p.newest?l.id===p.newest:keepSel&&l.label===selName);newest=false;if(stash){setGrade(stash);stash=null}sel=0;select(keep?keep.id:(p.looks.find(l=>l.recommended)||p.looks[0]).id);keepSel=false}
 let keepSel=false;
 function paintTags(){const p=photo();if(!p)return;[...$('tiles').children].forEach(t=>{const tags=t.querySelector('.tags'),r=p.renders[t.dataset.id];if(r&&!tags.querySelector('.done'))tags.append(el('span','tag done','rendered'))})}
 addEventListener('keydown',e=>{const p=photo();if(!p||e.target.tagName==='INPUT')return;const i=p.looks.findIndex(l=>l.id===sel);
   if(e.key==='ArrowRight'&&i<p.looks.length-1)select(p.looks[i+1].id);else if(e.key==='ArrowLeft'&&i>0)select(p.looks[i-1].id);else if(/^[1-9]$/.test(e.key)&&p.looks.find(l=>l.id===+e.key))select(+e.key)});
 $('render').onclick=()=>{if(!look()||S.busy)return;what='render';post('/api/cine/render',{look:sel,format:fmt,grade});S.busy=true;acted=Date.now();showBusy()};
+$('renderSet').onclick=()=>{if(!look()||S.busy||!marked.size)return;what='set';post('/api/cine/render',{look:sel,format:fmt,grade,paths:[...marked]});S.busy=true;acted=Date.now();showBusy()};
+function markFrame(d){const p=d.dataset.path;marked.has(p)?marked.delete(p):marked.add(p);d.classList.toggle('mark',marked.has(p));paintChosen()}
 
 // ---- files
 async function buildStrip(){const files=await (await fetch('/api/files')).json();const reel=$('reel');reel.innerHTML='';let g=null;
   files.forEach(f=>{if(f.group!==g){g=f.group;reel.append(el('div','gap',g))}
-    const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB';d.dataset.path=f.path;d.onclick=()=>openPath(f.path);reel.append(d)});mark(curPath)}
+    const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB'+(more()?'\nThe ring in the corner marks it for a set':'');d.dataset.path=f.path;d.classList.toggle('mark',marked.has(f.path));if(more())d.append(el('span','pick'));d.onclick=e=>more()&&(e.target.className==='pick'||e.ctrlKey||e.metaKey)?markFrame(d):openPath(f.path);reel.append(d)});mark(curPath)}
 function mark(p){document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path===p))}
 function openPath(p){if(S.busy||(p===curPath&&photo()))return;curPath=p;what='open';post('/api/open',{path:p,physics:opts,purge:true});S.busy=true;acted=Date.now();mark(p);showBusy()}
 $('browse').onclick=()=>post('/api/browse').then(r=>r.json()).then(r=>{if(r.path)buildStrip().then(()=>openPath(r.path))});
@@ -251,17 +306,17 @@ async function tick(){
     if(!built){$('devName').textContent=n.ready?'loading CineForge':'starting';$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('workMsg').textContent=n.ready?(n.message||'Loading CineForge'):'Warming up the engines';$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s';
       if(n.error){$('toast').hidden=false;$('toast').textContent=n.error}setTimeout(tick,400);return}
     $('devName').textContent='CPU';
-    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';const secs=Math.round((Date.now()-busyStart)/1000),usual='usually 5 to 20 s';$('workTime').textContent=`${secs} s · ${usual}`}
+    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';const secs=Math.round((Date.now()-busyStart)/1000),usual='usually 5 to 20 s';$('workTime').textContent=what==='set'?`${secs} s`:`${secs} s · ${usual}`}
     else{$('work').hidden=true;busyStart=0}
     $('toast').hidden=!S.error;$('toast').textContent=S.error||'';
     if(S.error&&!photo()&&!S.busy){$('pair').hidden=true;$('tiles').hidden=true;$('empty').hidden=false;$('emptyT').textContent='This file could not be read';$('emptyP').textContent='Pick another frame from the strip below, or drop one here';curPath=null;mark(null)}
     renderInput();
     if(!S.busy&&photo()&&S.generation!==gen){gen=S.generation;$('emptyT').textContent='Drop a photo on the stage';buildLooks();document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path.endsWith(S.file)))}
     if(!S.busy&&!photo()&&gen>=0&&!S.error){$('pair').hidden=true;$('tiles').hidden=true;$('empty').hidden=false}
-    if(!S.busy){paintOpts();paintChosen();paintTags();const p=photo(),rs=p?Object.values(p.renders):[];
-      $('done').innerHTML=rs.length?`Rendered from this photo:<ul>${rs.map(e=>`<li><b>${esc(e.file)}</b><br>${esc(e.look)}<br>${(e.bytes/1e6).toFixed(1)} MB · ${e.shape[1]} × ${e.shape[0]} · ${e.seconds} s</li>`).join('')}</ul><a href="#" class="link" id="rev">Open output folder</a>`:'';
+    if(!S.busy){paintOpts();paintChosen();paintTags();const p=photo(),set=(S.exports||[]).filter(e=>e.set),rs=(p?Object.values(p.renders):[]).filter(e=>!set.some(x=>x.file===e.file)).concat(set);
+      $('done').innerHTML=rs.length?`${set.length?'Rendered':'Rendered from this photo'}:<ul>${rs.map(e=>`<li><b>${esc(e.file)}</b><br>${esc(e.look)}<br>${(e.bytes/1e6).toFixed(1)} MB · ${e.shape?`${e.shape[1]} × ${e.shape[0]} · `:''}${e.seconds} s</li>`).join('')}</ul><a href="#" class="link" id="rev">Open output folder</a>`:'';
       if(rs.length)$('rev').onclick=x=>{x.preventDefault();post('/api/reveal')};
-      $('optNote').firstChild.textContent=p&&p.seconds.looks?`These looks were solved in ${p.seconds.looks} s (the file took ${p.seconds.input} s to read). The three settings above are the engine's own; changing one means solving again. There are no per-look sliders: a solved look is rendered as it is.`:$('optNote').firstChild.textContent}
+      $('optNote').firstChild.textContent=p&&p.seconds.looks?`These looks were solved in ${p.seconds.looks} s (the file took ${p.seconds.input} s to read). Changing a setting here means solving again; the controls on the right work at once.`:$('optNote').firstChild.textContent}
   }catch(e){$('devName').textContent='server stopped';$('devLamp').className='lamp err'}
   setTimeout(tick,S.busy||!S.ready||!built?400:1200)}
 tick();

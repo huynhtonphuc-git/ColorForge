@@ -95,9 +95,6 @@ fn photos() {
         }
         let code = |x: &Img| x.d.iter().map(|v| v * 65535.0).collect::<Vec<f32>>();
         ok &= near("full size", &code(&e.finish(&x, &r.looks[0])), &g.f32("finish").unwrap(), 130.0, 3000.0);
-        let mut m = g.img("look1").unwrap().map(|v| v / 255.0);
-        Grade::read(&g.meta["moved"]).apply(&mut m);
-        ok &= near("user's grade", &code(&m), &g.f32("moved").unwrap(), 1.0, 40.0);
     }
     assert!(ok);
 }

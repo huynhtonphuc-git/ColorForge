@@ -137,8 +137,9 @@ fn one(data: &Path, r: &mut Run, module: &str, photo: &Path) -> Res<()> {
             }
             Ok(())
         }
-        // CineForge's looks with the present and with the new operators, small, and what each did to the photo
-        "looks" => {
+        // CineForge's looks with the first and with the new operators, small, and what each did to the photo; "fresh": the new ones only;
+        // "moves": the first look with each control at both its ends
+        "looks" | "fresh" | "moves" => {
             let kept = out.join(format!("{}.scene", r.stem));
             let (x, ev) = match std::fs::read(&kept) {
                 Ok(b) => {
@@ -157,7 +158,21 @@ fn one(data: &Path, r: &mut Run, module: &str, photo: &Path) -> Res<()> {
             };
             let e = cf_cine::Engine::load(&data.join("cineforge"))?;
             let mut o = vec![];
+            if module == "moves" {
+                let p = r.lap("new", || Ok(e.preview(&x, ev, &cf_cine::Options::read(&json!({"fresh": true})))))?;
+                println!("  two lights: {:?}", p.know.lights);
+                for (i, (_, k, _, lo, hi, ..)) in cf_cine::CONTROLS.iter().enumerate() {
+                    for (end, v) in [("a", lo), ("b", hi)] {
+                        let v = if *k == "exposure" { v / 2.0 } else { *v };
+                        let t = r.lap(&format!("{k} {v}"), || p.tile(1, &cf_cine::Adjust::read(&json!({*k: v}))).ok_or("no look".into()))?;
+                        r.save(&format!("move{i:02}{end}.{k}.jpg"), &cf_out::srgb_jpeg(&t, p.h, p.w, 92)?)?;
+                    }
+                }
+                r.save("move.cube", p.cube(&p.looks[0], &Default::default()).as_bytes())?;
+                return r.save("move99.look.jpg", &cf_out::srgb_jpeg(&p.tiles[1], p.h, p.w, 92)?);
+            }
             for (name, fresh) in [("old", false), ("new", true)] {
+                if module == "fresh" && !fresh { o.push((name, vec![])); continue }
                 let p = r.lap(name, || Ok(e.preview(&x, ev, &cf_cine::Options::read(&json!({"fresh": fresh})))))?;
                 for (i, t) in p.tiles.iter().enumerate() { r.save(&format!("{name}{i}.jpg"), &cf_out::srgb_jpeg(t, p.h, p.w, 92)?)? }
                 let looks: Vec<_> = p.looks.iter().map(|l| json!({"label": l.label, "note": l.note, "check": cf_cine::check(&p.tiles[0], &p.tiles[l.id], p.h, p.w), "params": l.params})).collect();

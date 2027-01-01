@@ -43,6 +43,7 @@ Imports are flat: each folder sits on `sys.path`, and file names are unique acro
 | POST | `/api/physics` `{...}` | Job `physics` (re-opens when `input_key` changes, otherwise `run_physics`) |
 | POST | `/api/export` `{format, adjust}` | Job `export` |
 | POST | `/api/cine/preview`, `/api/cine/render` | CineForge jobs |
+| POST | `/api/cine/look` `{do: picture, keep or forget}` | Rust version only: the user's own looks (`rust/crates/app/src/cine.rs`, `own`) |
 | POST | `/api/reveal` | Shows the output folder |
 
 ## 2. The studio contract (all four modules)
@@ -130,6 +131,8 @@ CLI: `env\cf\python.exe src\reversalforge\rstudio.py ...` (`main`).
 | `Studio.look(s, id)`, `tile(id, g)` | Look tiles (engine output, only encoded here) |
 | `Studio.render(id, fmt, out_dir, g)` | Full-size render through the engine's `finish_image`; `jpeg`, `png`, `tiff` |
 | `grade(img, g)`, `graded_jpeg` | Calibrate panel on top of the chosen look |
+
+The Rust version (`rust/crates/cine`) adds the new looks (`Options.fresh`), scene-light controls and two-light grading (`adjust.rs`), own looks (`recipe.rs`), sets, and the HDR, Display P3 and `.cube` outputs. The shared page `cine.html` shows these only when the server's state lists `cine.controls`.
 
 The engine is the author's own design: the glue adapts to it, not the other way round. Models in `third_party/cineforge_vision`.
 

@@ -22,16 +22,19 @@ pub struct Display {
     pub mid_out: f64,
     /// display light from which colour gives way to white
     pub white_desat_start: f64,
-    /// 0: colours outside sRGB go to its edge; else the share of the way there from which they are eased in
+    /// 0: colours outside the gamut go to its edge; else the share of the way there from which they are eased in
     #[serde(skip_serializing_if = "zero")]
     pub ease: f64,
+    /// light that black gives on a faded print
+    #[serde(skip_serializing_if = "zero")]
+    pub lift: f64,
 }
 
 pub fn zero(v: &f64) -> bool { *v == 0.0 }
 
 impl Default for Display {
     fn default() -> Display {
-        Display { contrast: 1.15, peak_in: 16.0, mid_out: 0.18, white_desat_start: 0.55, ease: 0.0 }
+        Display { contrast: 1.15, peak_in: 16.0, mid_out: 0.18, white_desat_start: 0.55, ease: 0.0, lift: 0.0 }
     }
 }
 
@@ -120,7 +123,27 @@ impl Params {
         }
     }
 
-    fn no_depth(&self) -> bool {
+    /// The look taken k of the way from the plain photo, whose white is at `peak`; above 1 it goes further.
+    pub fn amount(&self, k: f64, peak: f64) -> Params {
+        if k == 1.0 { return self.clone() }
+        let (mut p, b) = (self.clone(), Display::default());
+        let to = |from: f64, v: f64| from + (v - from) * k;
+        p.exposure *= k;
+        p.pivot *= (self.exposure * (k - 1.0)).qexp2();
+        p.slope = p.slope.map(|v| v.qpow(k));
+        (p.contrast, p.local_contrast, p.chroma) = (to(1.0, p.contrast), to(1.0, p.local_contrast), to(1.0, p.chroma).max(0.0));
+        for v in [&mut p.shadows_ev, &mut p.highlights_ev, &mut p.palette_pull, &mut p.palette_off_desat, &mut p.light_pull, &mut p.light_boost, &mut p.ambient_desat, &mut p.light_keep, &mut p.density, &mut p.dye, &mut p.hue_drift, &mut p.skin_compress, &mut p.skin_turn, &mut p.sat_shadows,
+            &mut p.sat_highlights, &mut p.depth_ev, &mut p.depth_fg_ev, &mut p.depth_cool, &mut p.depth_desat, &mut p.depth_subj_warm] { *v *= k }
+        for v in [&mut p.palette_pull, &mut p.palette_off_desat, &mut p.light_pull, &mut p.light_keep, &mut p.ambient_desat, &mut p.skin_compress] { *v = v.min(1.0) }
+        for w in [&mut p.tint_shadows, &mut p.tint_mids, &mut p.tint_highlights, &mut p.ambient, &mut p.ambient_mid, &mut p.ambient_high].into_iter().chain(&mut p.hue_vs_hue).chain(&mut p.hue_vs_sat) { w.1 *= k }
+        p.chroma_knee = if k > 0.0 { p.chroma_knee / k } else { 0.0 };
+        let d = &mut p.display;
+        (d.contrast, d.mid_out, d.white_desat_start) = (to(b.contrast, d.contrast), to(b.mid_out, d.mid_out), to(b.white_desat_start, d.white_desat_start).clamp(0.2, 0.95));
+        d.peak_in = (peak * (d.peak_in / peak).qpow(k)).clamp(1.0, 64.0);
+        p
+    }
+
+    pub fn no_depth(&self) -> bool {
         [self.depth_ev, self.depth_fg_ev, self.depth_cool, self.depth_desat, self.depth_subj_warm] == [0.0; 5]
     }
 
@@ -314,7 +337,7 @@ fn zip(a: &Img, b: &Img, f: impl Fn(f32, f32) -> f32 + Sync) -> Img {
 }
 
 /// Guided filter with its coefficients found on a copy at most 640 px long and applied at full size.
-fn guided(guide: &Img, src: Option<&Img>, radius: f64, eps: f32) -> Img {
+pub fn guided(guide: &Img, src: Option<&Img>, radius: f64, eps: f32) -> Img {
     let (h, w) = size(guide.h, guide.w, 640.0);
     let g = ops::resize_area(guide, h, w);
     let s = src.map_or_else(|| g.clone(), |s| ops::resize_linear(s, h, w));
@@ -328,7 +351,7 @@ fn guided(guide: &Img, src: Option<&Img>, radius: f64, eps: f32) -> Img {
     zip(&zip(&a, guide, |a, g| a * g), &b, |a, b| a + b)
 }
 
-fn log_y(x: &Img, pivot: f64, floor: f64) -> Img {
+pub fn log_y(x: &Img, pivot: f64, floor: f64) -> Img {
     Img { h: x.h, w: x.w, c: 1, d: x.d.par_chunks_exact(3).with_min_len(1024).map(|p| (luma(px(p)).max(floor) / pivot).qlog2() as f32).collect() }
 }
 
@@ -430,18 +453,39 @@ pub fn pct(mut v: Vec<f64>, p: f64) -> f64 {
     lo + (t - i as f64) * (v[i + 1..].iter().copied().fold(f64::INFINITY, f64::min) - lo)
 }
 
+/// What a picture is made for. sRGB comes out display-coded, the other two linear with 1 = white.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Out { Srgb, P3, Hdr }
+
+/// Brightest HDR light, in SDR whites (`assumption`: two stops, which today's phones and laptops can show).
+const HEADROOM: f64 = 4.0;
+/// Display light of a white surface; only what is brighter in the scene goes beyond SDR.
+const SURFACE: f64 = 0.9;
+
 /// Scene light to display-coded sRGB, in place.
-pub fn display(x: &mut Img, d: &Display) {
+pub fn display(x: &mut Img, d: &Display) { show(x, d, Out::Srgb) }
+
+/// The brightest light of the HDR picture: never more than the scene had.
+pub fn headroom(d: &Display) -> f64 { (d.peak_in * d.mid_out / 0.18).clamp(1.0, HEADROOM) }
+
+pub fn show(x: &mut Img, d: &Display, out: Out) {
     let c = Curve2::new(d);
+    let g = if out == Out::Srgb { &*SRGB } else { &*P3 };
+    let top = if out == Out::Hdr { headroom(d) } else { 1.0 };
+    let (from, range) = (SURFACE.qlog2(), (d.peak_in * d.mid_out / 0.18 / SURFACE).max(1.001).qlog2());
     x.d.par_chunks_exact_mut(3).with_min_len(256).for_each(|q| {
         let v = px(q);
         let y = luma(v).max(1e-9);
         let t = c.at(y);
-        let mut v = v.map(|v| v * t / y);
-        let k = smooth(t, d.white_desat_start, 1.0);
+        let glow = if top > 1.0 { (top - 1.0) * (((y.min(d.peak_in) * d.mid_out / 0.18).qlog2() - from) / range).clamp(0.0, 1.0).qpow(1.5) } else { 0.0 };
+        let mut v = v.map(|v| v * (t + glow) / y);
+        // brighter light needs less white to look bright
+        let k = smooth(t, d.white_desat_start, 1.0) * if top > 1.0 { 0.6 } else { 1.0 };
         if k > 0.0 { let [l, a, b] = to_lab(v); v = from_lab([l, a * (1.0 - k), b * (1.0 - k)]) }
-        let v = cf_core::color::apply(&K.srgb, v);
-        q.copy_from_slice(&if d.ease > 0.0 { ease_srgb(v, d.ease) } else { fit_srgb(v) }.map(|v| oetf(v) as f32));
+        if d.lift > 0.0 { v = v.map(|v| d.lift + (1.0 - d.lift) * v) }
+        let v = cf_core::color::apply(&g.from, v).map(|v| v / top);
+        let v = if d.ease > 0.0 { ease(g, v, d.ease) } else { fit(g, v) };
+        q.copy_from_slice(&v.map(|v| if out == Out::Srgb { oetf(v) } else { v * top } as f32));
     });
 }
 

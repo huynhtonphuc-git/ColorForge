@@ -13,6 +13,16 @@ fn hue_vector(deg: f64) -> [f32; 3] {
 }
 
 impl Wheels {
+    /// What the wheels add to each channel of a colour whose tone is `x` from grey.
+    pub fn offsets(&self, x: f32, zones: [(f32, f32); 3], scale: f64) -> [f32; 3] {
+        let mut o = [0.0; 3];
+        for ((hue, a), (c, w)) in self.0.iter().zip(zones).filter(|((_, a), _)| *a != 0.0) {
+            let (v, g) = (hue_vector(*hue), (-0.5 * ((x - c) / w).powi(2)).qexp() * (scale * a / 100.0) as f32);
+            (0..3).for_each(|i| o[i] += g * v[i]);
+        }
+        o
+    }
+
     /// zones: (centre, width) about `grey` for highlights, midtones, shadows; scale: offset at amount 100.
     pub fn apply(&self, h: &Img, grey: f64, zones: [(f32, f32); 3], scale: f64) -> Img {
         let on: Vec<_> = self.0.iter().zip(zones).filter(|((_, a), _)| *a != 0.0).map(|((hue, a), z)| (hue_vector(*hue).map(|v| v * (scale * a / 100.0) as f32), z)).collect();

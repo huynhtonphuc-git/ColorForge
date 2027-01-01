@@ -9,8 +9,10 @@ use cf_core::{ops, Img};
 
 const KEY_GAIN: f64 = 0.85;
 /// Dye power for a density of 1, and where colours start to be eased into sRGB (ACES 2.0 starts at 0.75). Both `assumption`, by eye.
-const DYE: f64 = 0.6;
+pub const DYE: f64 = 0.6;
 const EASE: f64 = 0.78;
+/// Share of films' lower mid-tones that a photo on a bright screen takes (`assumption`, by eye).
+const MIDS: f64 = 0.45;
 /// Warmth human editors add to mids and highlights, and how far they hold an existing cast back (measured).
 const EDITOR_WARM: [f64; 3] = [0.0, 0.0072, 0.0108];
 const CAST_HOLD: [f64; 3] = [0.0, 0.2, 0.3];
@@ -50,7 +52,8 @@ pub struct Targets {
 pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     let k = strength.clamp(0.0, 1.0);
     let on = k > 0.0;
-    let film = (y.cine > 0.0 && on).then(|| cinema(y.tonal()));
+    // mids stay readable where the new operators are on; darks and lights still go where films have them
+    let film = (y.cine > 0.0 && on).then(|| { let mut f = cinema(y.tonal()); if y.fresh { f[0] *= MIDS } f });
     let b = Display::default();
     let shown = Display { contrast: b.contrast + (y.display_contrast - b.contrast) * k, mid_out: b.mid_out + (y.display_mid - b.mid_out) * k, white_desat_start: b.white_desat_start + (y.display_desat_start - b.white_desat_start) * k, ..b };
 
@@ -210,7 +213,7 @@ pub fn solve(proxy: &Img, s: &Stats, y: &Spec, strength: f64, rounds: usize) -> 
 #[derive(Clone, Debug, Default)]
 pub struct Depth {
     pub subject: f64,
-    ev: f64,
+    pub ev: f64,
     fg_ev: f64,
     cool: f64,
     desat: f64,
@@ -218,7 +221,8 @@ pub struct Depth {
 }
 
 impl Depth {
-    pub fn plan(proxy: &Img, near: &Img, relief: f64, strength: f64) -> Depth {
+    /// fresh: the background keeps more of its light (`assumption`, by eye).
+    pub fn plan(proxy: &Img, near: &Img, relief: f64, strength: f64, fresh: bool) -> Depth {
         let k = ((relief - 0.25) / 0.35).clamp(0.0, 1.0) * strength.clamp(0.0, 1.0);
         let (h, w) = (proxy.h, proxy.w);
         let n: Vec<f64> = ops::resize_linear(near, h, w).d.iter().map(|v| *v as f64).collect();
@@ -235,7 +239,7 @@ impl Depth {
         let far: Vec<f64> = lab.iter().zip(&n).filter(|(_, n)| **n < (subject - 0.15).max(0.05)).map(|(v, _)| v[1] * a + v[2] * b).collect();
         let warm = if far.len() > 50 { far.iter().sum::<f64>() / far.len() as f64 } else { 0.0 };
         let cool = (1.0 - 0.5 * ((warm - 0.015) / 0.03).max(0.0)).clamp(0.5, 1.0);
-        Depth { subject, ev: 0.60 * back, fg_ev: 0.30 * k, cool: 0.018 * back * cool, desat: 0.22 * back, warm: 0.006 * back }
+        Depth { subject, ev: if fresh { 0.34 } else { 0.60 } * back, fg_ev: 0.30 * k, cool: 0.018 * back * cool, desat: 0.22 * back, warm: 0.006 * back }
     }
 
     pub fn put(&self, p: &mut Params, scale: f64) {

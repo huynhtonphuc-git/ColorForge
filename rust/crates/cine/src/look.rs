@@ -2,9 +2,9 @@
 //! Both are targets; plan.rs solves the parameters that bring one photo to them.
 use crate::grade::Wash;
 use crate::stats::{palette_fit, Stats};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Spec {
     /// "tonal+palette"
     pub name: String,
@@ -54,10 +54,10 @@ pub struct Spec {
     /// 0 = photo-editor tone, 1 = the film median for this light
     pub cine: f64,
     /// the operators of 2027: dye density, colours eased into sRGB, the photo's own skin hue
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh: bool,
     /// share of colour taken away
-    #[serde(skip_serializing_if = "crate::grade::zero")]
+    #[serde(default, skip_serializing_if = "crate::grade::zero")]
     pub fade: f64,
 }
 

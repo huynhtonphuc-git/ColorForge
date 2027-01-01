@@ -146,7 +146,7 @@ pub struct Scene<'a> {
 /// The winning look with its parameters, its recipe's name and its lead over the plain cinema look.
 pub fn select(c: &Scene, y: &Spec, strength: f64, m: &Models, lib: Option<&Library>, eye: Option<&Embed>) -> (Spec, Params, &'static str, f64) {
     let base = render(c.proxy, &Params::neutral(c.proxy), None);
-    let depth = c.near.map(|(n, relief)| Depth::plan(c.proxy, n, relief, strength));
+    let depth = c.near.map(|(n, relief)| Depth::plan(c.proxy, n, relief, strength, y.fresh));
     let small = proxy(c.proxy, 160.0);
     let neutral = ops::resize_area(&base, small.h, small.w);
     let state = State::of(&neutral, None);
@@ -240,7 +240,7 @@ fn ideas(s: &Stats, t: &Tonal) -> Vec<Idea> {
 
 /// The filter in front of black-and-white film that parts the tones of this photo best.
 fn filter(x: &Img, skin: bool) -> (&'static str, [f64; 3]) {
-    let all = [("no filter", K.luma), ("a yellow filter", [0.42, 0.54, 0.04]), ("an orange filter", [0.60, 0.37, 0.03]), ("a red filter", [0.80, 0.18, 0.02]), ("a green filter", [0.10, 0.86, 0.04])];
+    let all: Vec<_> = crate::adjust::FILTERS[..5].iter().map(|f| (f.1, f.2)).collect();
     let parts = |m: [f64; 3]| {
         let v: Vec<f64> = x.d.chunks_exact(3).map(|p| ((p[0] as f64 * m[0] + p[1] as f64 * m[1] + p[2] as f64 * m[2]).max(1e-4) / 0.18).qlog2()).collect();
         let step = |i: usize, j: usize| (v[i] - v[j]).abs().min(2.0);
@@ -260,10 +260,10 @@ fn apart(a: &[V3], b: &[V3]) -> f64 {
 const APART: f64 = 0.035;
 
 /// Up to three further looks that differ from `shown` and from each other, none with a fault: name, reason, look, parameters.
-/// The black and white one always comes last where there is one.
-pub fn others(c: &Scene, t: &Tonal, strength: f64, m: &Models, shown: &[&Params]) -> Vec<(String, String, Spec, Params)> {
+/// The black and white one always comes last where there is one. all: every idea without a fault, alike or not.
+pub fn others(c: &Scene, t: &Tonal, strength: f64, m: &Models, shown: &[&Params], all: bool) -> Vec<(String, String, Spec, Params)> {
     let base = render(c.proxy, &Params::neutral(c.proxy), None);
-    let depth = c.near.map(|(n, relief)| Depth::plan(c.proxy, n, relief, strength));
+    let depth = c.near.map(|(n, relief)| Depth::plan(c.proxy, n, relief, strength, true));
     let small = proxy(c.proxy, 160.0);
     let neutral = ops::resize_area(&base, small.h, small.w);
     let state = State::of(&neutral, None);
@@ -288,7 +288,7 @@ pub fn others(c: &Scene, t: &Tonal, strength: f64, m: &Models, shown: &[&Params]
         (i, why, p, coded_lab(&x), m.craft(&f), bad)
     }).filter(|o| !o.5).collect();
     let mono = pool.iter().position(|o| o.0.mono).map(|i| pool.remove(i));
-    let mut out = vec![];
+    let mut out = if all { std::mem::take(&mut pool) } else { vec![] };
     // one that differs by its colour, one by its light and dark
     for colour in [true, false] {
         // the most different one, a better made one first among equals

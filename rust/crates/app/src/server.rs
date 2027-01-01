@@ -17,7 +17,7 @@ const PAGE: &str = include_str!("../../../../src/colorforge_app/index.html");
 const REVERSAL: &str = include_str!("../../../../src/colorforge_app/reversal.html");
 const CINE: &str = include_str!("../../../../src/colorforge_app/cine.html");
 /// The page tells how long 2.0 took and what it ran on.
-const FASTER: [(&str, &str); 5] = [("'CPU · OpenVINO'", "S.device"), ("usually 30 to 40 s", "usually 5 to 15 s"), ("usually 15 to 20 s", "usually 5 to 10 s"), ("usually 11 to 20 s", "usually 6 to 15 s"), ("in about 11 seconds", "in a few seconds")];
+const FASTER: [(&str, &str); 4] = [("'CPU · OpenVINO'", "S.device"), ("usually 30 to 40 s", "usually 5 to 15 s"), ("usually 15 to 20 s", "usually 5 to 10 s"), ("usually 11 to 20 s", "usually 6 to 15 s")];
 const MODULE_BAR: &str = include_str!("../../../../src/colorforge_app/modulebar.js");
 const WHEELS: &str = include_str!("../../../../src/colorforge_app/wheels.js");
 
@@ -186,17 +186,22 @@ impl App {
             }
             Job::Export(v) => {
                 status("output", "Developing at full resolution");
-                let mut r = e.export(&v, &self.out, &status)?;
-                r["when"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
-                // the settings of every export, for making it again later
-                use std::io::Write;
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.out.join("history.jsonl")) { writeln!(f, "{r}").ok(); }
-                let mut s = self.state.write().unwrap();
-                s["seconds"]["output"] = r["seconds"].clone();
-                let list = s["exports"].as_array_mut().unwrap();
-                list.insert(0, r);
-                list.truncate(20);
-                merge(&mut s, e.exported());
+                // one file, or those of a set of photos
+                let made = match e.export(&v, &self.out, &status)? { Value::Array(a) => a, r => vec![r] };
+                let (failed, made): (Vec<Value>, Vec<Value>) = made.into_iter().partition(|r| r["error"].is_string());
+                for mut r in made {
+                    r["when"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
+                    // the settings of every export, for making it again later
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.out.join("history.jsonl")) { writeln!(f, "{r}").ok(); }
+                    let mut s = self.state.write().unwrap();
+                    s["seconds"]["output"] = r["seconds"].clone();
+                    let list = s["exports"].as_array_mut().unwrap();
+                    list.insert(0, r);
+                    list.truncate(20);
+                }
+                self.set(e.exported());
+                if !failed.is_empty() { return Err(failed.iter().filter_map(|r| r["error"].as_str()).collect::<Vec<_>>().join("; ")) }
             }
             Job::Module(id) => {
                 // the other module's photos are freed first
@@ -287,8 +292,8 @@ impl App {
                     ok()
                 }
             },
-            "/api/cine/preview" | "/api/cine/render" if !(cine && open) => Reply::status(409, json!({"error": "no photo open in CineForge"})),
-            "/api/cine/preview" => { self.submit(Job::Physics(v), json!({})); ok() }
+            "/api/cine/preview" | "/api/cine/render" | "/api/cine/look" if !(cine && open) => Reply::status(409, json!({"error": "no photo open in CineForge"})),
+            "/api/cine/preview" | "/api/cine/look" => { self.submit(Job::Physics(v), json!({})); ok() }
             "/api/cine/render" => { self.submit(Job::Export(v), json!({})); ok() }
             "/api/physics" | "/api/export" if cine => Reply::status(409, json!({"error": "CineForge renders a chosen look; use its page"})),
             "/api/physics" | "/api/export" if !open => Reply::status(409, json!({"error": "no photo open"})),
