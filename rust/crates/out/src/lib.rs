@@ -75,6 +75,30 @@ fn jpeg8(px: &[u8], h: usize, w: usize, quality: u8, icc: Option<&[u8]>) -> Resu
     Ok(out)
 }
 
+/// An 8-bit sRGB picture as it is.
+pub fn srgb_jpeg(px: &[u8], h: usize, w: usize, quality: u8) -> Result<Vec<u8>, String> {
+    jpeg8(px, h, w, quality, None)
+}
+
+fn to16(v: f32) -> u16 { (v.clamp(0.0, 1.0) * 65535.0).round() as u16 }
+
+/// 16-bit PNG of an sRGB-coded 0..1 picture.
+pub fn srgb_png(x: &Img) -> Result<Vec<u8>, String> {
+    let mut out = vec![];
+    let mut e = png::Encoder::new(&mut out, x.w as u32, x.h as u32);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Sixteen);
+    e.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    let px: Vec<u8> = x.d.par_iter().with_min_len(4096).flat_map_iter(|&v| to16(v).to_be_bytes()).collect();
+    e.write_header().and_then(|mut f| f.write_image_data(&px)).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// 16-bit TIFF of an sRGB-coded 0..1 picture.
+pub fn srgb_tiff(x: &Img) -> Vec<u8> {
+    tiff16(x, icc_profile(&SRGB, "ColorForge sRGB"), to16)
+}
+
 /// Linear 0..1 RGB to a JPEG with the sRGB curve. No profile means sRGB.
 pub fn jpeg(x: &Img, quality: u8, icc: Option<&[u8]>) -> Result<Vec<u8>, String> {
     jpeg8(&encode8(x), x.h, x.w, quality, icc)
@@ -169,15 +193,18 @@ fn tiff_file(mut tags: Vec<Tag>, px: impl ParallelIterator<Item = u8>) -> Vec<u8
 
 /// 16-bit TIFF in Display P3 with the sRGB curve, for printing and archiving.
 pub fn tiff(x: &Img) -> Vec<u8> {
+    tiff16(x, p3_icc().to_vec(), |v| (oetf(v.clamp(0.0, 1.0) as f64) * 65535.0 + 0.5) as u16)
+}
+
+fn tiff16(x: &Img, icc: Vec<u8>, code: impl Fn(f32) -> u16 + Sync + Send) -> Vec<u8> {
     let long = |v: usize| (v as u32).to_le_bytes().to_vec();
     let short = |v: &[u16]| -> Vec<u8> { v.iter().flat_map(|v| v.to_le_bytes()).collect() };
     let text = concat!("ColorForge ", env!("CARGO_PKG_VERSION"), "\0");
     let dpi = [300u32, 1].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>();
-    let icc = p3_icc().to_vec();
     tiff_file(vec![
         (254, 4, 1, long(0)), (256, 4, 1, long(x.w)), (257, 4, 1, long(x.h)), (258, 3, 3, short(&[16; 3])), (259, 3, 1, short(&[1])), (262, 3, 1, short(&[2])), (273, 4, 1, long(0)), (274, 3, 1, short(&[1])), (277, 3, 1, short(&[3])),
         (278, 4, 1, long(x.h)), (279, 4, 1, long(x.h * x.w * 6)), (282, 5, 1, dpi.clone()), (283, 5, 1, dpi), (284, 3, 1, short(&[1])), (296, 3, 1, short(&[2])), (305, 2, 0, text.into()), (34675, 7, icc.len() as u32, icc),
-    ], x.d.par_iter().flat_map_iter(|&v| ((oetf(v.clamp(0.0, 1.0) as f64) * 65535.0 + 0.5) as u16).to_le_bytes()))
+    ], x.d.par_iter().flat_map_iter(|&v| code(v).to_le_bytes()))
 }
 
 /// The photo without film, for comparison: a plain sRGB picture with a gentle highlight roll-off.

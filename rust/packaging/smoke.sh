@@ -11,6 +11,9 @@ fi
 "$prog" --port 8799 > "$shots/log.txt" 2>&1 & pid=$!
 for _ in $(seq 60); do curl -sf http://127.0.0.1:8799/api/state > "$shots/state.json" && grep -q '"ready":true' "$shots/state.json" && break; sleep 1; done
 grep -q '"ready":true' "$shots/state.json"; grep -q 'Kodachrome 64' "$shots/state.json"
+curl -sf -H 'Content-Type: application/json' -d '{"id":"cineforge"}' http://127.0.0.1:8799/api/module
+for _ in $(seq 60); do curl -sf http://127.0.0.1:8799/api/state > "$shots/cine.json" && grep -q '"module":"cineforge"' "$shots/cine.json" && break; sleep 1; done
+[ "$(grep -o '"ok":true' "$shots/cine.json" | wc -l)" -eq 3 ]  # with both vision models
 sleep 8
 if [ "$(uname)" = Darwin ]; then screencapture -x "$shots/screen.png" || true
 else powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; \$b=New-Object Drawing.Bitmap \$s.Width,\$s.Height; [Drawing.Graphics]::FromImage(\$b).CopyFromScreen(0,0,0,0,\$b.Size); \$b.Save('$(cygpath -w "$shots")\\screen.png')" || true; fi

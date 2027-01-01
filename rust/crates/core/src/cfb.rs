@@ -20,6 +20,16 @@ pub struct Cfb {
     arrays: HashMap<String, Array>,
 }
 
+/// A half-precision number.
+fn half(v: u16) -> f32 {
+    let (s, e, m) = ((v as u32 & 0x8000) << 16, v as u32 >> 10 & 31, v as u32 & 1023);
+    match e {
+        0 => f32::from_bits(s | (m as f32 / (1u32 << 24) as f32).to_bits()),
+        31 => f32::from_bits(s | 0x7f80_0000 | m << 13),
+        _ => f32::from_bits(s | (e + 112) << 23 | m << 13),
+    }
+}
+
 impl Cfb {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Cfb, String> {
         let p = path.as_ref();
@@ -44,6 +54,7 @@ impl Cfb {
             }
             let data = match v[0].as_str() {
                 Some("f4") => Data::F32(take!(f32, 4)),
+                Some("f2") => Data::F32(body.get(off..off + count * 2).ok_or("short CFB data")?.chunks_exact(2).map(|c| half(u16::from_le_bytes([c[0], c[1]]))).collect()),
                 Some("f8") => Data::F64(take!(f64, 8)),
                 Some("u2") => Data::U16(take!(u16, 2)),
                 Some("u1") => Data::U8(take!(u8, 1)),

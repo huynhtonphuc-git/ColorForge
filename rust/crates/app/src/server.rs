@@ -1,5 +1,5 @@
 //! The local server the page talks to (127.0.0.1 only). Heavy work runs one job at a time on a worker; previews are answered straight away.
-use crate::{chrome::Chrome, nega::Nega, rev::Rev};
+use crate::{chrome::Chrome, cine::Cine, nega::Nega, rev::Rev};
 use crate::files::{is_raw, Files};
 use cf_raw::denoise::Net;
 use serde_json::{json, Value};
@@ -15,6 +15,9 @@ use tiny_http::{Header, Method, Request, Response};
 pub const ICON: &[u8] = include_bytes!("../../../../assets/icon_256.png");
 const PAGE: &str = include_str!("../../../../src/colorforge_app/index.html");
 const REVERSAL: &str = include_str!("../../../../src/colorforge_app/reversal.html");
+const CINE: &str = include_str!("../../../../src/colorforge_app/cine.html");
+/// The page tells how long 2.0 took and what it ran on.
+const FASTER: [(&str, &str); 5] = [("'CPU · OpenVINO'", "S.device"), ("usually 30 to 40 s", "usually 5 to 15 s"), ("usually 15 to 20 s", "usually 5 to 10 s"), ("usually 11 to 20 s", "usually 6 to 15 s"), ("in about 11 seconds", "in a few seconds")];
 const MODULE_BAR: &str = include_str!("../../../../src/colorforge_app/modulebar.js");
 const WHEELS: &str = include_str!("../../../../src/colorforge_app/wheels.js");
 
@@ -26,19 +29,21 @@ pub trait Engine: Send + Sync {
     fn select(&self) -> Value;
     fn open(&self, path: &Path, physics: &Value, status: Status) -> Result<Value, String>;
     fn physics(&self, v: &Value, status: Status) -> Result<Value, String>;
-    fn export(&self, v: &Value, dir: &Path) -> Result<Value, String>;
+    fn export(&self, v: &Value, dir: &Path, status: Status) -> Result<Value, String>;
+    /// What else an export changed.
+    fn exported(&self) -> Value { Value::Null }
     /// None: nothing to show yet.
     fn image(&self, name: &str, q: &Query) -> Option<Result<Vec<u8>, String>>;
     fn is_open(&self) -> bool;
     fn purge(&self);
 }
 
-/// (id, name, summary, page, ready in this version)
-const MODULES: [(&str, &str, &str, &str, bool); 4] = [
-    ("chromeforge", "ChromeForge", "Slide film emulation", "/", true),
-    ("negaforge", "NegaForge", "Negative film emulation", "/negaforge", true),
-    ("reversalforge", "ReversalForge", "Scanned film to colour", "/reversalforge", true),
-    ("cineforge", "CineForge", "Automatic cinematic grading", "/cineforge", false),
+/// (id, name, summary, page)
+const MODULES: [(&str, &str, &str, &str); 4] = [
+    ("chromeforge", "ChromeForge", "Slide film emulation", "/"),
+    ("negaforge", "NegaForge", "Negative film emulation", "/negaforge"),
+    ("reversalforge", "ReversalForge", "Scanned film to colour", "/reversalforge"),
+    ("cineforge", "CineForge", "Automatic cinematic grading", "/cineforge"),
 ];
 
 pub struct Query(Vec<(String, String)>);
@@ -125,7 +130,7 @@ impl App {
             "chromeforge" => Arc::new(Chrome::new(&self.data, net.clone())?),
             "negaforge" => Arc::new(Nega::new(&self.data, net.clone())?),
             "reversalforge" => Arc::new(Rev::new(&self.data, net.clone())?),
-            _ => return Err("This module is not in this version yet".into()),
+            _ => Arc::new(Cine::new(&self.data, net.clone())?),
         };
         self.engines.write().unwrap().insert(id, e.clone());
         Ok(e)
@@ -166,7 +171,7 @@ impl App {
             Job::Open { path, physics, purge } => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
                 if purge { e.purge() }
-                if let Some(r) = self.state.write().unwrap()["rev"].as_object_mut() { r.insert("photo".into(), Value::Null); }
+                for m in ["rev", "cine"] { if let Some(r) = self.state.write().unwrap()[m].as_object_mut() { r.insert("photo".into(), Value::Null); } }
                 self.set(json!({"file": name, "plan": null, "capture": null, "seconds": {}}));
                 let physics = if !physics.is_null() { physics } else if purge { e.select()["physics"].clone() } else { self.state.read().unwrap()["physics"].clone() };
                 let r = e.open(&path, &physics, &status);
@@ -181,7 +186,7 @@ impl App {
             }
             Job::Export(v) => {
                 status("output", "Developing at full resolution");
-                let mut r = e.export(&v, &self.out)?;
+                let mut r = e.export(&v, &self.out, &status)?;
                 r["when"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
                 // the settings of every export, for making it again later
                 use std::io::Write;
@@ -191,6 +196,7 @@ impl App {
                 let list = s["exports"].as_array_mut().unwrap();
                 list.insert(0, r);
                 list.truncate(20);
+                merge(&mut s, e.exported());
             }
             Job::Module(id) => {
                 // the other module's photos are freed first
@@ -208,10 +214,11 @@ impl App {
         match path {
             "/" | "/negaforge" => Reply::page(PAGE),
             "/reversalforge" => Reply::page(REVERSAL),
+            "/cineforge" => Reply::page(&FASTER.iter().fold(CINE.to_string(), |p, (a, b)| p.replace(a, b))),
             "/modulebar.js" => Reply::text(MODULE_BAR.into(), "text/javascript; charset=utf-8"),
             "/wheels.js" => Reply::text(WHEELS.into(), "text/javascript; charset=utf-8"),
             "/favicon.png" => Reply::ok(ICON.to_vec(), "image/png"),
-            "/api/modules" => Reply::json(json!(MODULES.map(|(id, name, summary, url, on)| json!({"id": id, "name": name, "summary": summary, "url": url, "status": if on { "active" } else { "planned" }})))),
+            "/api/modules" => Reply::json(json!(MODULES.map(|(id, name, summary, url)| json!({"id": id, "name": name, "summary": summary, "url": url, "status": "active"})))),
             "/api/state" => Reply::json(self.state.read().unwrap().clone()),
             "/api/files" => {
                 let samples = self.data.join("../../samples");
@@ -225,6 +232,7 @@ impl App {
                 Some(n) => match catch_unwind(AssertUnwindSafe(|| self.engine().and_then(|e| e.image(n, q)))) {
                     Ok(Some(Ok(b))) => Reply::ok(b, "image/jpeg"),
                     Ok(Some(Err(e))) => Reply::error(500, &e),
+                    Ok(None) if n.starts_with("cine/") => Reply::error(404, "no such look"),
                     Ok(None) => Reply::error(409, "nothing to show yet"),
                     Err(e) => Reply::error(500, &panic_text(e)),
                 },
@@ -251,7 +259,7 @@ impl App {
     }
 
     fn post(&self, path: &str, v: Value) -> Reply {
-        let open = self.engine().is_some_and(|e| e.is_open());
+        let (open, cine) = (self.engine().is_some_and(|e| e.is_open()), self.state.read().unwrap()["module"] == "cineforge");
         let ok = || Reply::json(json!({"ok": true}));
         match path {
             "/api/browse" => {
@@ -272,13 +280,17 @@ impl App {
                 self.submit(Job::Open { path: p, physics: v["physics"].clone(), purge: v["purge"] == true }, file);
                 ok()
             }
-            "/api/module" => match MODULES.iter().find(|m| Some(m.0) == v["id"].as_str() && m.4) {
+            "/api/module" => match MODULES.iter().find(|m| Some(m.0) == v["id"].as_str()) {
                 None => Reply::status(404, json!({"error": "unknown module"})),
                 Some(m) => {
                     if self.state.read().unwrap()["module"] != m.0 { self.submit(Job::Module(m.0.into()), json!({})) }
                     ok()
                 }
             },
+            "/api/cine/preview" | "/api/cine/render" if !(cine && open) => Reply::status(409, json!({"error": "no photo open in CineForge"})),
+            "/api/cine/preview" => { self.submit(Job::Physics(v), json!({})); ok() }
+            "/api/cine/render" => { self.submit(Job::Export(v), json!({})); ok() }
+            "/api/physics" | "/api/export" if cine => Reply::status(409, json!({"error": "CineForge renders a chosen look; use its page"})),
             "/api/physics" | "/api/export" if !open => Reply::status(409, json!({"error": "no photo open"})),
             "/api/physics" => { self.submit(Job::Physics(v), json!({})); ok() }
             "/api/export" => { self.submit(Job::Export(v), json!({})); ok() }

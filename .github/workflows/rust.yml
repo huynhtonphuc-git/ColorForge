@@ -27,6 +27,7 @@ jobs:
             ~/.cargo/registry
             rust/target
           key: ${{ matrix.name }}-${{ hashFiles('rust/Cargo.lock') }}
+      - run: bash packaging/models.sh
       - name: Tests (those that need private photos skip themselves)
         run: cargo test --release --locked --target ${{ matrix.target }}
       - run: cargo build --release --locked -p colorforge --target ${{ matrix.target }}

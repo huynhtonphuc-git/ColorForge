@@ -1,6 +1,7 @@
 //! ColorForge: the window around the page, and the engines behind it.
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 mod chrome;
+mod cine;
 mod files;
 mod nega;
 mod rev;

@@ -80,6 +80,7 @@
 
 !/rust/
 /rust/target/
+/rust/data/cineforge/vision/
 !/.github/
 !/.gitattributes
 

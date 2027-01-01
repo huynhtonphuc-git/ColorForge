@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-KINDS = {"float32": "f4", "float64": "f8", "uint16": "u2", "uint8": "u1", "int32": "i4"}
+KINDS = {"float16": "f2", "float32": "f4", "float64": "f8", "uint16": "u2", "uint8": "u1", "int32": "i4"}
 
 
 def write(path, arrays, meta=None):

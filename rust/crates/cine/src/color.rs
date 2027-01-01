@@ -1,0 +1,150 @@
+//! Colour maths of the CineForge engine: Oklab from scene-linear BT.2020, and the sRGB gamut clip that holds hue.
+use cf_core::color::{apply, inv, mul, rgb_to_xyz, M3, V3};
+use std::sync::LazyLock;
+
+pub const BT2020: [[f64; 2]; 3] = [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046]];
+
+// Oklab (Bjorn Ottosson, 2020), on linear sRGB
+const M1: M3 = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]];
+const M2: M3 = [[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]];
+
+pub struct Space {
+    /// linear BT.2020 to linear sRGB, and to the cone signals of Oklab
+    pub srgb: M3,
+    lms: M3,
+    rgb: M3,
+    m1i: M3,
+    m2i: M3,
+    pub luma: V3,
+}
+
+pub static K: LazyLock<Space> = LazyLock::new(|| {
+    let (w, s) = (rgb_to_xyz(&BT2020), rgb_to_xyz(&cf_core::color::SRGB));
+    let srgb = mul(&inv(&s), &w);
+    let lms = mul(&M1, &srgb);
+    Space { srgb, lms, rgb: inv(&lms), m1i: inv(&M1), m2i: inv(&M2), luma: w[1] }
+});
+
+fn lab(m: &M3, v: V3) -> V3 {
+    apply(&M2, apply(m, v).map(f64::cbrt))
+}
+
+fn rgb(m: &M3, v: V3) -> V3 {
+    apply(m, apply(&K.m2i, v).map(|v| v * v * v))
+}
+
+/// Linear BT.2020 to Oklab and back.
+pub fn to_lab(v: V3) -> V3 { lab(&K.lms, v) }
+pub fn from_lab(v: V3) -> V3 { rgb(&K.rgb, v) }
+/// Linear sRGB to Oklab.
+pub fn srgb_lab(v: V3) -> V3 { lab(&M1, v) }
+fn lab_srgb(v: V3) -> V3 { rgb(&K.m1i, v) }
+
+pub fn luma(v: V3) -> f64 {
+    v[0] * K.luma[0] + v[1] * K.luma[1] + v[2] * K.luma[2]
+}
+
+pub fn hue(a: f64, b: f64) -> f64 {
+    wrap(b.atan2(a).to_degrees())
+}
+
+/// Into 0..360.
+pub fn wrap(h: f64) -> f64 {
+    let h = h.rem_euclid(360.0);
+    if h == 360.0 { 0.0 } else { h }
+}
+
+/// Signed degrees from hue h to hue a, -180..180.
+pub fn turn(a: f64, h: f64) -> f64 {
+    (a - h + 180.0).rem_euclid(360.0) - 180.0
+}
+
+pub fn smooth(x: f64, a: f64, b: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn eotf(v: f64) -> f64 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+pub fn oetf(v: f64) -> f64 {
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+const TOL: f64 = 1e-6;
+
+/// Linear sRGB into 0..1 with hue held; lightness leans gently toward the hue's most colourful point.
+/// Gamut clipping after Ottosson 2021 ("adaptive L0 toward L_cusp", alpha 0.05; MIT licence, Copyright (c) 2021 Bjorn Ottosson).
+pub fn fit_srgb(v: V3) -> V3 {
+    let inside = |v: &V3| v.iter().all(|&c| (-TOL..=1.0 + TOL).contains(&c));
+    if inside(&v) { return v.map(|c| c.clamp(0.0, 1.0)) }
+    let [l, a, b] = srgb_lab(v);
+    let (l1, c1) = (l.clamp(0.0, 1.0), a.hypot(b));
+    if c1 < 1e-12 { return [l1.powi(3); 3] }
+    let (a, b) = (a / c1, b / c1);
+    let (m, n) = (&K.m2i, &K.m1i);
+    let k: V3 = std::array::from_fn(|i| m[i][1] * a + m[i][2] * b);
+    // the cusp: the most colourful point of this hue
+    let s = max_saturation(a, b, k);
+    let top = apply(n, k.map(|k| (1.0 + s * k).powi(3)));
+    let lc = (1.0 / top[0].max(top[1]).max(top[2]).max(1e-12)).cbrt();
+    let cc = lc * s;
+    let d = l1 - lc;
+    let g = 2.0 * if d > 0.0 { 1.0 - lc } else { lc };
+    let e = 0.5 * g + d.abs() + 0.05 * c1 / g.max(1e-12);
+    let side = if d == 0.0 { 0.0 } else { d.signum() };
+    let l0 = (lc + 0.5 * side * (e - (e * e - 2.0 * g * d.abs()).max(0.0).sqrt())).clamp(0.0, 1.0);
+    let dl = l1 - l0;
+    let t = if dl * cc - (lc - l0) * c1 <= 0.0 {
+        cc * l0 / (c1 * lc + cc * (l0 - l1)).max(1e-12)
+    } else {
+        let q = c1 * (lc - 1.0) + cc * (l0 - l1);
+        let mut t = cc * (l0 - 1.0) / if q.abs() > 1e-12 { q } else { -1e-12 };
+        let ds = k.map(|k| dl + c1 * k);
+        for _ in 0..2 {
+            let p = ds.map(|d| l0 + t * d);
+            let f = apply(n, p.map(|p| p.powi(3))).map(|v| v - 1.0);
+            let f1 = apply(n, std::array::from_fn(|i| 3.0 * ds[i] * p[i] * p[i]));
+            let f2 = apply(n, std::array::from_fn(|i| 6.0 * ds[i] * ds[i] * p[i]));
+            let best = (0..3).filter_map(|i| {
+                let den = f1[i] * f1[i] - 0.5 * f[i] * f2[i];
+                (f1[i] > 0.0 && den.abs() > 1e-18).then(|| t - f[i] * f1[i] / den).filter(|c| *c >= 0.0)
+            }).fold(f64::INFINITY, f64::min);
+            if best.is_finite() { t = best.clamp(0.0, 1.0) }
+        }
+        t
+    }.clamp(0.0, 1.0);
+    let at = |t: f64| lab_srgb([l0 + t * dl, t * c1 * a, t * c1 * b]);
+    let mut o = at(t);
+    if !inside(&o) {
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..12 {
+            let mid = 0.5 * (lo + hi);
+            if inside(&at(mid)) { lo = mid } else { hi = mid }
+        }
+        o = at(lo);
+    }
+    o.map(|c| c.clamp(0.0, 1.0))
+}
+
+/// Largest chroma / lightness in sRGB for a unit hue (Ottosson 2021).
+fn max_saturation(a: f64, b: f64, k: V3) -> f64 {
+    let (row, p) = if -1.88170328 * a - 0.80936493 * b > 1.0 {
+        (0, [1.19086277, 1.76576728, 0.59662641, 0.75515197, 0.56771245])
+    } else if 1.81444104 * a - 1.19445276 * b > 1.0 {
+        (1, [0.73956515, -0.45954404, 0.08285427, 0.12541070, 0.14503204])
+    } else {
+        (2, [1.35733652, -0.00915799, -1.15130210, -0.50559606, 0.00692167])
+    };
+    let (w, s) = (K.m1i[row], p[0] + p[1] * a + p[2] * b + p[3] * a * a + p[4] * a * b);
+    let (mut f, mut f1, mut f2) = (0.0, 0.0, 0.0);
+    for i in 0..3 {
+        let v = 1.0 + s * k[i];
+        f += w[i] * v.powi(3);
+        f1 += w[i] * 3.0 * k[i] * v * v;
+        f2 += w[i] * 6.0 * k[i] * k[i] * v;
+    }
+    let den = f1 * f1 - 0.5 * f * f2;
+    if den.abs() > 1e-18 { s - f * f1 / den } else { s }
+}

@@ -38,7 +38,7 @@ impl Engine for Chrome {
         self.open(&path, v, status)
     }
 
-    fn export(&self, v: &Value, dir: &Path) -> Result<Value, String> {
+    fn export(&self, v: &Value, dir: &Path, _: Status) -> Result<Value, String> {
         self.0.current().ok_or("no photo open")?.export(&v["adjust"], v["format"].as_str().unwrap_or("jpeg_hdr"), dir)
     }
 
