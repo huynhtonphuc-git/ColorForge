@@ -301,7 +301,7 @@ checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
 
 [[package]]
 name = "cf-chrome"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "cf-cine"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "libm",
@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "cf-core"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "rayon",
  "realfft",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "cf-nega"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "cf-out"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "jixel",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "cf-raw"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "lensfun",
@@ -368,7 +368,7 @@ dependencies = [
 
 [[package]]
 name = "cf-rev"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -416,7 +416,7 @@ checksum = "ca88cad621b9f8599c2654cdff6ac6b9bf737c51afbc9170b2c5be8665ba7658"
 
 [[package]]
 name = "colorforge"
-version = "3.0.0-alpha.1"
+version = "3.0.0"
 dependencies = [
  "cf-chrome",
  "cf-cine",
