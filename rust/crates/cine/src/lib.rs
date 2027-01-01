@@ -39,11 +39,13 @@ pub struct Options {
     /// None: chosen from the scene
     pub tonal: Option<&'static str>,
     pub films: usize,
+    /// the engine's new colour operators
+    pub fresh: bool,
 }
 
 impl Options {
     pub fn read(v: &Value) -> Options {
-        Options { strength: v["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0), tonal: v["tonal"].as_str().and_then(look::tonal).map(|t| t.name), films: v["n_film"].as_f64().unwrap_or(2.0).clamp(0.0, 3.0) as usize }
+        Options { strength: v["strength"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0), tonal: v["tonal"].as_str().and_then(look::tonal).map(|t| t.name), films: v["n_film"].as_f64().unwrap_or(2.0).clamp(0.0, 3.0) as usize, fresh: v["fresh"].as_bool().unwrap_or(false) }
     }
 
     pub fn show(&self) -> Value {
@@ -75,6 +77,15 @@ pub fn ev100(fnumber: f64, seconds: f64, iso: f64) -> Option<f64> {
     Some((fnumber * fnumber / seconds).qlog2() - (iso / 100.0).qlog2()).filter(|v| v.is_finite())
 }
 
+/// What a look did to a photo, from two 8-bit pictures; also the share of pixels with a channel at its end, and of flat strong colour.
+pub fn check(neutral: &[u8], graded: &[u8], h: usize, w: usize) -> Value {
+    let [a, b] = [neutral, graded].map(|t| Img { h, w, c: 3, d: t.iter().map(|v| *v as f32 / 255.0).collect() });
+    let edge = |x: &Img| x.d.chunks_exact(3).filter(|p| { let (lo, hi) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2])); hi - lo > 0.15 && (lo <= 0.0 || hi >= 1.0) }).count() as f64 / (h * w) as f64;
+    let mut v = json!(stats::Check::of(&a, &b));
+    (v["edge_before"], v["edge"]) = (json!(edge(&a)), json!(edge(&b)));
+    v
+}
+
 impl Engine {
     /// dir: the cineforge data folder. The two vision models may be absent; the engine then works without what they measure.
     pub fn load(dir: &Path) -> Result<Engine, String> {
@@ -93,7 +104,7 @@ impl Engine {
         let seen = seen.as_deref();
 
         let (tonal, palette) = look::recommend(&s, ev100, o.tonal);
-        let plain = look::compose(tonal, &palette);
+        let plain = Spec { fresh: o.fresh, ..look::compose(tonal, &palette) };
         let mut deep = Spec { cine: DEEP, ..plain.clone() };
         let tag = if k > 0.0 { self.models.refine(&mut deep, tonal, seen).map_or(String::new(), |m| format!(" [ML prior: {m}]")) } else { String::new() };
         let name = format!("{} + {}", tonal.name, palette.name);
@@ -102,11 +113,11 @@ impl Engine {
         c.push((format!("cinema deep: {name}"), format!("the photo's own colours; tone and colourfulness 80% of the way to film{tag}"), false, deep));
         c.push((format!("cinema: {name}"), "lighter: tone and colourfulness 40% of the way to film".into(), false, Spec { cine: LIGHT, ..plain }));
         for l in self.lib.pick(tonal.name, seen, o.films) {
-            c.push((format!("film colour {}: {}", l.id, l.name), format!("cinema-deep tone + colour seen in {} films", l.films), false, film::spec(tonal, l, DEEP)));
+            c.push((format!("film colour {}: {}", l.id, l.name), format!("cinema-deep tone + colour seen in {} films", l.films), false, Spec { fresh: o.fresh, ..film::spec(tonal, l, DEEP) }));
         }
 
         let full = near.as_ref().map(|(n, _)| grade::full_map(n, &im));
-        let done: Vec<(Look, Vec<u8>)> = c.into_par_iter().enumerate().map(|(i, (label, mut note, depth, mut spec))| {
+        let mut done: Vec<(Look, Vec<u8>)> = c.into_par_iter().enumerate().map(|(i, (label, mut note, depth, mut spec))| {
             let near = near.as_ref().filter(|_| depth).map(|(n, r)| (n, *r));
             let params = if i == 0 && k > 0.0 {
                 let (y, p, recipe, lead) = critic::select(&critic::Scene { proxy: &small, stats: &s, near, seen }, &spec, k, &self.models, Some(&self.lib), self.embed.as_ref());
@@ -121,9 +132,34 @@ impl Engine {
             let tile = to8(&grade::render(&im, &params, full.as_ref().filter(|_| depth)));
             (Look { id: i + 1, label, note, depth, spec, params }, tile)
         }).collect();
+        if o.fresh && k > 0.0 { done = self.choices(done, &im, &critic::Scene { proxy: &small, stats: &s, near: near.as_ref().map(|(n, r)| (n, *r)), seen }, tonal, k, full.as_ref()) }
         let (looks, mut tiles): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         tiles.insert(0, to8(&base));
         Preview { h: im.h, w: im.w, tiles, looks }
+    }
+
+    /// The recommended look, its gentle version, really different looks, the film colours, and black and white last.
+    fn choices(&self, done: Vec<(Look, Vec<u8>)>, im: &Img, c: &critic::Scene, t: &look::Tonal, strength: f64, full: Option<&Img>) -> Vec<(Look, Vec<u8>)> {
+        let gentle = done[1..].iter().position(|l| l.0.spec.cine == LIGHT).map(|i| i + 1);
+        let films: Vec<usize> = (1..done.len()).filter(|&i| done[i].0.label.starts_with("film colour")).collect();
+        let shown: Vec<&Params> = std::iter::once(0).chain(gentle).chain(films.iter().copied()).map(|i| &done[i].0.params).collect();
+        let mut more: Vec<(Look, Vec<u8>)> = critic::others(c, t, strength, &self.models, &shown).into_par_iter().map(|(label, note, spec, params)| {
+            let depth = full.is_some();
+            let tile = to8(&grade::render(im, &params, full));
+            (Look { id: 0, label, note, depth, spec, params }, tile)
+        }).collect();
+        let mono = more.iter().position(|l| l.0.params.mono.is_some()).map(|i| more.remove(i));
+        let (mut out, mut films_out) = (vec![], vec![]);
+        for (i, mut l) in done.into_iter().enumerate() {
+            if i == 0 { l.0.label = "Recommended".into(); l.0.note = look::reason(c.stats, t, &l.0.spec, l.0.depth); out.push(l) }
+            else if Some(i) == gentle { l.0.label = "Gentle".into(); l.0.note = "the photo's own colours, lighter and closer to what the camera saw".into(); out.push(l) }
+            else if films.contains(&i) { films_out.push(l) }
+        }
+        out.extend(more);
+        out.extend(films_out);
+        out.extend(mono);
+        out.iter_mut().enumerate().for_each(|(i, l)| l.0.id = i + 1);
+        out
     }
 
     /// The look at the photo's full size, display-coded sRGB 0..1.

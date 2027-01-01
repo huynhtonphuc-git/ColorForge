@@ -1,5 +1,5 @@
 //! Times every module on real photos and keeps what they made, so a change to the code can be shown to leave the pictures alone.
-//!   cf-bench run <data folder> <output folder> <module> <photo>...    module: raw, chrome, nega, rev, cine
+//!   cf-bench run <data folder> <output folder> <module> <photo>...    module: raw, chrome, nega, rev, cine, looks
 //!   cf-bench compare <before> <after> [largest allowed step of 16-bit]  exits with 1 if a picture moved further
 #[cfg(windows)]
 mod sample;
@@ -137,6 +137,34 @@ fn one(data: &Path, r: &mut Run, module: &str, photo: &Path) -> Res<()> {
             }
             Ok(())
         }
+        // CineForge's looks with the present and with the new operators, small, and what each did to the photo
+        "looks" => {
+            let kept = out.join(format!("{}.scene", r.stem));
+            let (x, ev) = match std::fs::read(&kept) {
+                Ok(b) => {
+                    let v: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+                    (cf_core::Img { h: v[0] as usize, w: v[1] as usize, c: 3, d: v[3..].to_vec() }, Some(v[2] as f64).filter(|v| v.is_finite()))
+                }
+                Err(_) => {
+                    let s = r.lap("load", || cf_raw::load(photo, &cf_raw::Options { denoiser: Some(&net), lens: true }))?;
+                    let n = |k: &str| s.report["capture"][k].as_f64().filter(|v| *v > 0.0);
+                    let ev = n("fnumber").zip(n("exposure_s")).zip(n("iso")).and_then(|((f, t), i)| cf_cine::ev100(f, t, i));
+                    let x = cf_cine::proxy(&s.img, cf_cine::SIDE);
+                    let b: Vec<u8> = [x.h as f32, x.w as f32, ev.map_or(f32::NAN, |v| v as f32)].iter().chain(&x.d).flat_map(|v| v.to_le_bytes()).collect();
+                    std::fs::write(&kept, b).map_err(|e| e.to_string())?;
+                    (x, ev)
+                }
+            };
+            let e = cf_cine::Engine::load(&data.join("cineforge"))?;
+            let mut o = vec![];
+            for (name, fresh) in [("old", false), ("new", true)] {
+                let p = r.lap(name, || Ok(e.preview(&x, ev, &cf_cine::Options::read(&json!({"fresh": fresh})))))?;
+                for (i, t) in p.tiles.iter().enumerate() { r.save(&format!("{name}{i}.jpg"), &cf_out::srgb_jpeg(t, p.h, p.w, 92)?)? }
+                let looks: Vec<_> = p.looks.iter().map(|l| json!({"label": l.label, "note": l.note, "check": cf_cine::check(&p.tiles[0], &p.tiles[l.id], p.h, p.w), "params": l.params})).collect();
+                o.push((name, looks));
+            }
+            r.save("looks.json", &serde_json::to_vec_pretty(&json!({"ev100": ev, "old": o[0].1, "new": o[1].1})).unwrap())
+        }
         m => Err(format!("unknown module {m}")),
     }
 }
@@ -188,6 +216,49 @@ fn compare(a: &Path, b: &Path, limit: f64) -> Res<bool> {
     Ok(good)
 }
 
+/// An artificial raw photo (16-bit Bayer DNG): a sky, a ground, colour patches, lamps, fine stripes and sensor noise; the same bytes everywhere.
+fn artificial() -> Vec<u8> {
+    let (h, w) = (2000usize, 3000usize);
+    let mut seed = 1u64;
+    let mut noise = || { let mut t = 0i64; for _ in 0..4 { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); t += (seed >> 54) as i64 - 512 } t };
+    let mut px = Vec::with_capacity(h * w * 2);
+    for y in 0..h {
+        for x in 0..w {
+            // whole numbers only, so that no machine rounds differently
+            let mut c: [i64; 3] = if y < 900 { [1500 + y as i64 * 3, 2600 + y as i64 * 4, 2500 + y as i64 * 2] } else { let k = 300 + ((x / 90 + y / 90) % 2) as i64 * 500; [k, k * 3 / 2, k * 2 / 3] };
+            if (1000..1400).contains(&y) { let i = x / 250; let s = |b: usize| if i >> b & 1 == 1 { 9000 } else { 700 }; c = [s(0) / 2, s(1), s(2) / 2] }
+            if (1500..1800).contains(&y) { c = c.map(|v| if x / 3 % 2 == 0 { v * 4 } else { v / 2 }) }
+            let (dx, dy) = ((x % 1000) as i64 - 500, y as i64 - 950);
+            let r = dx * dx + dy * dy;
+            if r < 40000 { let k = 40000 - r; c = [c[0] + k, c[1] + k, c[2] + k / 5] }
+            let v = c[match (y % 2, x % 2) { (0, 0) => 0, (1, 1) => 2, _ => 1 }];
+            px.extend_from_slice(&((512 + v + noise() * (20 + v / 400) / 1000).clamp(0, 16383) as u16).to_le_bytes());
+        }
+    }
+    let r = |v: &[(i32, i32)]| v.iter().flat_map(|(a, b)| [a.to_le_bytes(), b.to_le_bytes()].concat()).collect::<Vec<u8>>();
+    let (s, l) = (|v: u16| v.to_le_bytes().to_vec(), |v: u32| v.to_le_bytes().to_vec());
+    // sRGB's own primaries as the camera's
+    let m = [32405, -15371, -4985, -9693, 18760, 416, 556, -2040, 10572].map(|v| (v, 10000));
+    let tags: Vec<(u16, u16, u32, Vec<u8>)> = vec![
+        (254, 4, 1, l(0)), (256, 4, 1, l(w as u32)), (257, 4, 1, l(h as u32)), (258, 3, 1, s(16)), (259, 3, 1, s(1)), (262, 3, 1, s(32803)), (271, 2, 11, b"Artificial\0".to_vec()), (272, 2, 5, b"Test\0".to_vec()), (273, 4, 1, l(8)), (274, 3, 1, s(1)),
+        (277, 3, 1, s(1)), (278, 4, 1, l(h as u32)), (279, 4, 1, l(px.len() as u32)), (33421, 3, 2, [s(2), s(2)].concat()), (33422, 1, 4, vec![0, 1, 1, 2]), (50706, 1, 4, vec![1, 4, 0, 0]), (50708, 2, 16, b"Artificial Test\0".to_vec()),
+        (50714, 3, 1, s(512)), (50717, 3, 1, s(16383)), (50721, 10, 9, r(&m)), (50728, 5, 3, r(&[(1, 2), (1, 1), (1, 2)])), (50778, 3, 1, s(21)),
+    ];
+    let mut o = b"II*\0".to_vec();
+    let at = 8 + px.len();
+    o.extend(l(at as u32));
+    o.extend(px);
+    let (mut far, base) = (vec![], at + 2 + tags.len() * 12 + 4);
+    o.extend(s(tags.len() as u16));
+    for (id, kind, n, mut v) in tags {
+        o.extend([s(id), s(kind), l(n)].concat());
+        if v.len() > 4 { let p = base + far.len(); far.extend(&v); if far.len() % 2 == 1 { far.push(0) } o.extend(l(p as u32)) } else { v.resize(4, 0); o.extend(v) }
+    }
+    o.extend(l(0));
+    o.extend(far);
+    o
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let fail = |e: String| -> ! { eprintln!("{e}"); std::process::exit(1) };
@@ -211,6 +282,7 @@ fn main() {
             let limit = rest.first().and_then(|v| v.parse().ok()).unwrap_or(f64::INFINITY);
             if !compare(Path::new(x), Path::new(y), limit).unwrap_or_else(|e| fail(e)) { std::process::exit(1) }
         }
-        _ => fail("cf-bench run <data> <out> <raw|chrome|nega|rev|cine> <photo>...\ncf-bench compare <before> <after> [limit]".into()),
+        ["photo", file] => std::fs::write(file, artificial()).unwrap_or_else(|e| fail(e.to_string())),
+        _ => fail("cf-bench photo <new.dng>\ncf-bench run <data> <out> <raw|chrome|nega|rev|cine|looks> <photo>...\ncf-bench compare <before> <after> [limit]".into()),
     }
 }

@@ -38,6 +38,9 @@ pub struct Stats {
     pub neutral_rgb: Option<V3>,
     pub sky_frac: f64,
     pub skin_frac: f64,
+    /// mean hue of what looks like skin
+    #[serde(skip)]
+    pub skin_hue: f64,
     pub light_frac: f64,
     /// tone of what the frame is about
     pub subject_key: f64,
@@ -147,6 +150,8 @@ impl Stats {
         if k as f64 / n as f64 > 0.02 { let m = m.map(|v| v / k as f64); s.neutral_rgb = Some(m.map(|v| v / luma(m).max(1e-9))) }
         s.sky_frac = share(n, |i| ((i / w) as f64) < 0.45 * h as f64 && SKY.contains(&hu[i]) && c[i] > 0.03 && st[i] > s.median);
         s.skin_frac = mean(lab.iter().map(|v| skin_like(*v)), n);
+        let (a, b) = lab.iter().zip(&st).fold((0.0, 0.0), |t, (v, x)| { let k = skin_not_light(*v, x - s.median) / v[1].qhypot(v[2]).max(1e-6); (t.0 + k * v[1], t.1 + k * v[2]) });
+        s.skin_hue = if s.skin_frac > 0.01 { hue(a, b) } else { SKIN };
 
         let mut sal = interest(h, w, &st, &c, 4.0);
         sal.iter_mut().zip(&sky).for_each(|(v, s)| if *s { *v = 0.0 });
@@ -180,7 +185,7 @@ pub fn coded_lab(x: &Img) -> Vec<V3> {
 }
 
 /// What a colourist would reject in a grade, from the neutral and the graded picture, both display-coded. Limits are first-pass values.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize)]
 pub struct Check {
     pub crushed: f64,
     pub clipped: f64,

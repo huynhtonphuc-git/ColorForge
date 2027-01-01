@@ -78,12 +78,75 @@ const TOL: f64 = 1e-6;
 /// Linear sRGB into 0..1 with hue held; lightness leans gently toward the hue's most colourful point.
 /// Gamut clipping after Ottosson 2021 ("adaptive L0 toward L_cusp", alpha 0.05; MIT licence, Copyright (c) 2021 Bjorn Ottosson).
 pub fn fit_srgb(v: V3) -> V3 {
-    let inside = |v: &V3| v.iter().all(|&c| (-TOL..=1.0 + TOL).contains(&c));
     if inside(&v) { return v.map(|c| c.clamp(0.0, 1.0)) }
     let [l, a, b] = srgb_lab(v);
     let (l1, c1) = (l.clamp(0.0, 1.0), a.qhypot(b));
     if c1 < 1e-12 { return [l1.powi(3); 3] }
     let (a, b) = (a / c1, b / c1);
+    let (l0, t) = edge(l1, c1, a, b);
+    on_ray(l0, l1 - l0, c1, a, b, t.clamp(0.0, 1.0))
+}
+
+fn inside(v: &V3) -> bool { v.iter().all(|&c| (-TOL..=1.0 + TOL).contains(&c)) }
+
+/// The colour t of the way from grey l0 to (l0 + dl, c1), moved back where the edge was missed.
+fn on_ray(l0: f64, dl: f64, c1: f64, a: f64, b: f64, t: f64) -> V3 {
+    let at = |t: f64| lab_srgb([l0 + t * dl, t * c1 * a, t * c1 * b]);
+    let mut o = at(t);
+    if !inside(&o) {
+        let (mut lo, mut hi) = (0.0, t.max(1.0));
+        for _ in 0..12 {
+            let mid = 0.5 * (lo + hi);
+            if inside(&at(mid)) { lo = mid } else { hi = mid }
+        }
+        o = at(lo);
+    }
+    o.map(|c| c.clamp(0.0, 1.0))
+}
+
+/// How far outside sRGB a colour may be, 1 = the edge, and still keep its own place inside (`assumption`).
+const REACH: f64 = 1.5;
+/// Roundness of the bend, as in the ACES reference gamut compression.
+const BEND: f64 = 1.2;
+
+/// Like `fit_srgb`, but colours are eased in from `start` of the way to the edge, so that different strong colours stay different.
+/// The idea is that of ACES 2.0 (Academy, Apache-2.0); the maths here is ours, in Oklab.
+pub fn ease_srgb(v: V3, start: f64) -> V3 {
+    let [l, a, b] = srgb_lab(v);
+    let (l1, c1) = (l.clamp(0.0, 1.0), a.qhypot(b));
+    if c1 < 1e-9 { return if inside(&v) { v.map(|c| c.clamp(0.0, 1.0)) } else { [l1.powi(3); 3] } }
+    let (a, b) = (a / c1, b / c1);
+    let l0 = edge(l1, c1, a, b).0;
+    // distance from grey, 1 at the edge
+    let far = 1.0 / start;
+    let t = way(l0, l1 - l0, c1 * a, c1 * b, far);
+    if t >= far && inside(&v) { return v.map(|c| c.clamp(0.0, 1.0)) }
+    let d = 1.0 / t.max(1e-9);
+    let (x, room) = ((d - start).max(0.0), REACH - start);
+    let s = room / (((1.0 - start) / room).qpow(-BEND) - 1.0).qpow(1.0 / BEND);
+    let d = (start + x / (1.0 + (x / s).qpow(BEND)).qpow(1.0 / BEND)).min(1.0);
+    on_ray(l0, l1 - l0, c1, a, b, t * d)
+}
+
+/// How far the line from grey l0 along (dl, a, b) stays in sRGB, at most `far` (regula falsi, Illinois form).
+fn way(l0: f64, dl: f64, a: f64, b: f64, far: f64) -> f64 {
+    let out = |t: f64| lab_srgb([l0 + t * dl, t * a, t * b]).iter().fold(f64::NEG_INFINITY, |m, &v| m.max(v - 1.0).max(-v));
+    let (mut hi, mut fh) = (far, out(far));
+    if fh <= 0.0 { return far }
+    let (mut lo, mut fl) = (0.0, out(0.0));
+    if fl >= 0.0 { return 0.0 }
+    let mut side = 0;
+    for _ in 0..40 {
+        let t = (lo * fh - hi * fl) / (fh - fl);
+        let f = out(t);
+        if f.abs() < 1e-7 || hi - lo < 1e-9 { return t }
+        if f > 0.0 { (hi, fh) = (t, f); if side == 1 { fl *= 0.5 } side = 1 } else { (lo, fl) = (t, f); if side == -1 { fh *= 0.5 } side = -1 }
+    }
+    lo
+}
+
+/// Where the line of this hue from a grey to (l1, c1) leaves sRGB: that grey, and the way there with 1 = (l1, c1), looked for up to 1.
+fn edge(l1: f64, c1: f64, a: f64, b: f64) -> (f64, f64) {
     let (m, n) = (&K.m2i, &K.m1i);
     let k: V3 = std::array::from_fn(|i| m[i][1] * a + m[i][2] * b);
     // the cusp: the most colourful point of this hue
@@ -115,18 +178,8 @@ pub fn fit_srgb(v: V3) -> V3 {
             if best.is_finite() { t = best.clamp(0.0, 1.0) }
         }
         t
-    }.clamp(0.0, 1.0);
-    let at = |t: f64| lab_srgb([l0 + t * dl, t * c1 * a, t * c1 * b]);
-    let mut o = at(t);
-    if !inside(&o) {
-        let (mut lo, mut hi) = (0.0, 1.0);
-        for _ in 0..12 {
-            let mid = 0.5 * (lo + hi);
-            if inside(&at(mid)) { lo = mid } else { hi = mid }
-        }
-        o = at(lo);
-    }
-    o.map(|c| c.clamp(0.0, 1.0))
+    };
+    (l0, t)
 }
 
 /// Largest chroma / lightness in sRGB for a unit hue (Ottosson 2021).
@@ -148,4 +201,47 @@ fn max_saturation(a: f64, b: f64, k: V3) -> f64 {
     }
     let den = f1 * f1 - 0.5 * f * f2;
     if den.abs() > 1e-18 { s - f * f1 / den } else { s }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chroma(v: V3) -> f64 { let [_, a, b] = srgb_lab(v); a.qhypot(b) }
+
+    /// Eased colours stay inside, in order and apart, hold their hue, and quiet colours are untouched.
+    #[test]
+    fn eased_colours_keep_apart() {
+        let (mut reach, mut turned, mut jump) = (0f64, 0f64, 0f64);
+        for h in (0..360).step_by(3) {
+            let (s, c) = cf_core::fast::wide::sin_cos_deg(h as f64);
+            for l in [0.25, 0.4, 0.55, 0.7, 0.85, 0.95] {
+                let at = |k: f64| lab_srgb([l, k * c, k * s]);
+                let mut last = (0.0, 0.0);
+                for i in 1..=80 {
+                    let k = i as f64 * 0.005;
+                    let (v, o) = (at(k), ease_srgb(at(k), 0.78));
+                    assert!(o.iter().all(|v| (0.0..=1.0).contains(v)));
+                    let now = (k, chroma(o));
+                    // a growing chroma never comes out smaller by more than the edge search's error
+                    assert!(now.1 > last.1 - 2e-3, "hue {h} light {l} chroma {k}: {} after {}", now.1, last.1);
+                    jump = jump.max((now.1 - last.1) / 0.005);
+                    if now.1 > 0.02 { let [_, a, b] = srgb_lab(o); turned = turned.max(turn(hue(a, b), h as f64).abs()) }
+                    if inside(&at(k * 1.5)) && l < 0.6 { assert!((0..3).all(|i| (o[i] - v[i]).abs() < 1e-9), "hue {h} light {l} chroma {k}") }
+                    last = now;
+                }
+            }
+        }
+        for i in 0..600 {
+            // every BT.2020 colour at full strength
+            let t = (i % 200) as f64 / 200.0;
+            let v = match i / 200 { 0 => [1.0 - t, t, 0.0], 1 => [0.0, 1.0 - t, t], _ => [t, 0.0, 1.0 - t] };
+            let [l, a, b] = srgb_lab(apply(&K.srgb, v));
+            let c = a.qhypot(b);
+            let l0 = edge(l, c, a / c, b / c).0;
+            reach = reach.max(1.0 / way(l0, l - l0, a, b, 2.0));
+        }
+        println!("largest reach of BT.2020 {reach:.3}, turned {turned:.3} degrees, steepest {jump:.2}");
+        assert!(turned < 0.5 && jump < 1.3);
+    }
 }

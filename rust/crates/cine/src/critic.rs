@@ -3,7 +3,7 @@ use cf_core::fast::Fast;
 use crate::color::*;
 use crate::film::{Library, Models};
 use crate::grade::*;
-use crate::look::{round, Spec};
+use crate::look::{compose, palette, round, Spec, Tonal};
 use crate::plan::{solve, Depth};
 use crate::stats::{coded_lab, interest, proxy, Check, Stats};
 use crate::vision::Embed;
@@ -201,6 +201,104 @@ pub fn select(c: &Scene, y: &Spec, strength: f64, m: &Models, lib: Option<&Libra
     }
     p.display.peak_in = scene_white(&linear(c.proxy, &p, fit(c.proxy.h, c.proxy.w).as_ref()));
     (y, p, name, lead)
+}
+
+/// A grade to choose from: name, why, look, how strongly depth is used, and whether it is black and white.
+struct Idea { name: &'static str, why: String, spec: Spec, depth: f64, mono: bool, colour: bool }
+
+/// Different pictures of one photo. Every number here is an `assumption`, by eye.
+fn ideas(s: &Stats, t: &Tonal) -> Vec<Idea> {
+    let day = !matches!(t.name, "dusk" | "night");
+    let base = Spec { fresh: true, skin_protect: 0.7, cine: 0.55, ..free(&compose(t, &palette("natural"))) };
+    let idea = |name, why: &str, depth, spec| Idea { name, why: why.into(), spec, depth, mono: false, colour: matches!(name, "Golden light" | "Teal and orange" | "Cold blue") };
+    let lit = s.light_frac > 0.01;
+    let mut o = vec![
+        idea("Golden light", if s.warm_frac > s.cool_frac { "the warm light already here, carried through the whole frame" } else { "a warm counterpoint to this cool scene" }, 1.0, Spec {
+            name: format!("{}+golden", t.name), wb_neutralize: 0.0, tint_shadows: (48.0, 0.018), tint_mids: (68.0, 0.034), tint_highlights: (76.0, 0.050), split: 0.0, chroma_p95: base.chroma_p95.max(0.15), ..base.clone()
+        }),
+        idea("Teal and orange", if s.warm_frac.min(s.cool_frac) > 0.15 { "warm and cool are both in the scene; this sets them against each other" } else { "cool shadows behind warm skin and lights, for depth by colour" }, 1.1, Spec {
+            name: format!("{}+teal_orange", t.name), wb_neutralize: 0.2, tint_shadows: (218.0, 0.056), tint_mids: (52.0, 0.008), tint_highlights: (62.0, 0.042), split: 0.02, display_contrast: t.contrast() + 0.06, sat_shadows: 0.15, ..base.clone()
+        }),
+        idea("Cold blue", if s.cool_frac > s.warm_frac { "the scene is already cool; this takes it to dusk" } else { "a cold reading of the scene, warm things kept as accents" }, 1.0, Spec {
+            name: format!("{}+cold", t.name), wb_neutralize: 0.0, tint_shadows: (250.0, 0.050), tint_mids: (240.0, 0.036), tint_highlights: (222.0, 0.026), skip_editor_warm: true, split: 0.0, key: t.key() - 0.4, cine: 0.7, fade: 0.15, ..base.clone()
+        }),
+        idea("Silver", "little colour and hard contrast, as a print that kept its silver", 0.6, Spec {
+            name: format!("{}+silver", t.name), wb_neutralize: 0.3, fade: 0.5, display_contrast: 1.5, local_contrast: 1.18, split: 0.012, cine: 0.3, skin_protect: 0.3, ..base.clone()
+        }),
+        idea("Low key", if lit { "the lamps carry the picture and the rest falls into the dark" } else { "the frame sinks into shadow and the subject holds the light" }, 1.15, Spec {
+            name: format!("{}+low_key", t.name), key: t.key() - if day { 0.5 } else { 0.25 }, display_contrast: 1.35, cine: 0.8, sat_shadows: 0.4, split: 0.014, local_contrast: 1.12, ..base.clone()
+        }),
+        Idea { name: "Black and white", why: String::new(), depth: 0.6, mono: true, colour: false, spec: Spec { name: format!("{}+mono", t.name), display_contrast: 1.35, local_contrast: 1.15, cine: 0.35, ..base.clone() } },
+    ];
+    if day {
+        o.push(idea("Soft pastel", "light and open, with quiet colour and gentle contrast", 0.5, Spec {
+            name: format!("{}+pastel", t.name), key: t.key() + 0.5, spread: t.spread() * 0.8, display_contrast: 1.02, cine: 0.0, fade: 0.2, tint_shadows: (290.0, 0.010), tint_highlights: (72.0, 0.012), sat_shadows: 0.1, density: base.density * 0.4, ..base.clone()
+        }));
+    }
+    o
+}
+
+/// The filter in front of black-and-white film that parts the tones of this photo best.
+fn filter(x: &Img, skin: bool) -> (&'static str, [f64; 3]) {
+    let all = [("no filter", K.luma), ("a yellow filter", [0.42, 0.54, 0.04]), ("an orange filter", [0.60, 0.37, 0.03]), ("a red filter", [0.80, 0.18, 0.02]), ("a green filter", [0.10, 0.86, 0.04])];
+    let parts = |m: [f64; 3]| {
+        let v: Vec<f64> = x.d.chunks_exact(3).map(|p| ((p[0] as f64 * m[0] + p[1] as f64 * m[1] + p[2] as f64 * m[2]).max(1e-4) / 0.18).qlog2()).collect();
+        let step = |i: usize, j: usize| (v[i] - v[j]).abs().min(2.0);
+        (0..(x.h - 1) * x.w).filter(|i| i % x.w != x.w - 1).map(|i| step(i, i + 1) + step(i, i + x.w)).sum::<f64>()
+    };
+    // green darkens skin and red flattens it; another filter than none must be worth it
+    let n = if skin { 3 } else { all.len() };
+    all[..n].iter().copied().enumerate().map(|(i, f)| (parts(f.1) * if i == 0 { 1.03 } else { 1.0 }, f)).reduce(|a, b| if b.0 > a.0 { b } else { a }).unwrap().1
+}
+
+/// How different two pictures look: mean distance in Oklab, colour counted three times.
+fn apart(a: &[V3], b: &[V3]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| ((a[0] - b[0]).powi(2) + 9.0 * ((a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2))).sqrt()).sum::<f64>() / a.len() as f64
+}
+
+/// Least distance between two looks on offer (`assumption`: clearly different side by side).
+const APART: f64 = 0.035;
+
+/// Up to three further looks that differ from `shown` and from each other, none with a fault: name, reason, look, parameters.
+/// The black and white one always comes last where there is one.
+pub fn others(c: &Scene, t: &Tonal, strength: f64, m: &Models, shown: &[&Params]) -> Vec<(String, String, Spec, Params)> {
+    let base = render(c.proxy, &Params::neutral(c.proxy), None);
+    let depth = c.near.map(|(n, relief)| Depth::plan(c.proxy, n, relief, strength));
+    let small = proxy(c.proxy, 160.0);
+    let neutral = ops::resize_area(&base, small.h, small.w);
+    let state = State::of(&neutral, None);
+    let near = c.near.map(|(n, _)| ops::resize_linear(n, small.h, small.w));
+    let made = |p: &Params| render(&small, p, near.as_ref());
+    let mut seen: Vec<Vec<V3>> = shown.iter().map(|p| coded_lab(&made(p))).collect();
+    seen.push(coded_lab(&neutral));
+    let mut pool: Vec<_> = ideas(c.stats, t).into_par_iter().map(|i| {
+        let mut p = solve(c.proxy, c.stats, &i.spec, strength, 3);
+        if let Some(d) = &depth { d.put(&mut p, i.depth) }
+        let mut why = i.why.clone();
+        if i.mono {
+            let (name, mix) = filter(&small, c.stats.skin_frac > 0.05);
+            why = format!("colour left out; {name} parts the tones of this scene best");
+            p = Params { mono: Some(std::array::from_fn(|k| K.luma[k] + strength * (mix[k] - K.luma[k]))), depth_cool: 0.0, depth_subj_warm: 0.0, ..p.tone_only() };
+        }
+        p.display.peak_in = scene_white(&linear(&small, &p, near.as_ref()));
+        let x = made(&p);
+        let (f, k) = craft(&state, &neutral, &x);
+        // black and white has no skin colour to keep
+        let bad = if i.mono { k.crushed > 0.10 || k.clipped > 0.03 } else { k.bad() };
+        (i, why, p, coded_lab(&x), m.craft(&f), bad)
+    }).filter(|o| !o.5).collect();
+    let mono = pool.iter().position(|o| o.0.mono).map(|i| pool.remove(i));
+    let mut out = vec![];
+    // one that differs by its colour, one by its light and dark
+    for colour in [true, false] {
+        // the most different one, a better made one first among equals
+        let best = pool.iter().enumerate().filter(|(_, o)| o.0.colour == colour).map(|(i, o)| (i, seen.iter().map(|s| apart(s, &o.3)).fold(f64::INFINITY, f64::min), o.4)).filter(|b| b.1 >= APART).max_by(|a, b| (a.1 + 0.02 * a.2).total_cmp(&(b.1 + 0.02 * b.2)));
+        let Some((i, ..)) = best else { continue };
+        let o = pool.remove(i);
+        seen.push(o.3.clone());
+        out.push(o);
+    }
+    out.into_iter().chain(mono).map(|(i, why, p, ..)| (i.name.to_string(), why, i.spec, p)).collect()
 }
 
 /// Through 8 bits, as a file would hold it.

@@ -22,11 +22,16 @@ pub struct Display {
     pub mid_out: f64,
     /// display light from which colour gives way to white
     pub white_desat_start: f64,
+    /// 0: colours outside sRGB go to its edge; else the share of the way there from which they are eased in
+    #[serde(skip_serializing_if = "zero")]
+    pub ease: f64,
 }
+
+pub fn zero(v: &f64) -> bool { *v == 0.0 }
 
 impl Default for Display {
     fn default() -> Display {
-        Display { contrast: 1.15, peak_in: 16.0, mid_out: 0.18, white_desat_start: 0.55 }
+        Display { contrast: 1.15, peak_in: 16.0, mid_out: 0.18, white_desat_start: 0.55, ease: 0.0 }
     }
 }
 
@@ -61,9 +66,17 @@ pub struct Params {
     pub light_keep: f64,
     pub chroma: f64,
     pub density: f64,
+    /// density as dye has it: strong colours deepen, each hue by its own amount
+    #[serde(skip_serializing_if = "zero")]
+    pub dye: f64,
     pub chroma_knee: f64,
     pub hue_drift: f64,
     pub skin_compress: f64,
+    /// the photo's own skin hue, from SKIN, and the turn of all skin together, degrees
+    #[serde(skip_serializing_if = "zero")]
+    pub skin_off: f64,
+    #[serde(skip_serializing_if = "zero")]
+    pub skin_turn: f64,
     pub skin_protect: f64,
     pub sat_shadows: f64,
     pub sat_highlights: f64,
@@ -74,6 +87,9 @@ pub struct Params {
     pub depth_cool: f64,
     pub depth_desat: f64,
     pub depth_subj_warm: f64,
+    /// black and white: how much of each light the film sees, sum 1
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mono: Option<V3>,
     pub display: Display,
 }
 
@@ -83,8 +99,8 @@ impl Default for Params {
         Params {
             exposure: 0.0, slope: [1.0; 3], contrast: 1.0, pivot: 0.18, shadows_ev: 0.0, highlights_ev: 0.0, local_tone: 0.0, local_contrast: 1.0, tint_shadows: z, tint_mids: z, tint_highlights: z,
             hue_vs_hue: vec![], hue_vs_sat: vec![], palette_anchors: vec![], palette_pull: 0.0, palette_off_desat: 0.0, light_anchors: vec![], light_pull: 0.0, light_boost: 0.0, ambient: z, ambient_mid: z,
-            ambient_high: z, ambient_desat: 0.0, light_keep: 0.0, chroma: 1.0, density: 0.0, chroma_knee: 0.0, hue_drift: 0.0, skin_compress: 0.0, skin_protect: 0.0, sat_shadows: 0.0, sat_highlights: 0.0,
-            depth_subject: 0.5, depth_ev: 0.0, depth_fg_ev: 0.0, depth_cool: 0.0, depth_desat: 0.0, depth_subj_warm: 0.0, display: Display::default(),
+            ambient_high: z, ambient_desat: 0.0, light_keep: 0.0, chroma: 1.0, density: 0.0, dye: 0.0, skin_off: 0.0, skin_turn: 0.0, chroma_knee: 0.0, hue_drift: 0.0, skin_compress: 0.0, skin_protect: 0.0, sat_shadows: 0.0, sat_highlights: 0.0,
+            depth_subject: 0.5, depth_ev: 0.0, depth_fg_ev: 0.0, depth_cool: 0.0, depth_desat: 0.0, depth_subj_warm: 0.0, mono: None, display: Display::default(),
         }
     }
 }
@@ -95,12 +111,21 @@ impl Params {
         Params { display: Display { peak_in: scene_white(proxy), ..Default::default() }, ..Default::default() }
     }
 
+    /// The same light and dark without any colour.
+    pub fn tone_only(&self) -> Params {
+        let p = self.clone();
+        Params {
+            exposure: p.exposure, slope: p.slope, contrast: p.contrast, pivot: p.pivot, shadows_ev: p.shadows_ev, highlights_ev: p.highlights_ev, local_tone: p.local_tone, local_contrast: p.local_contrast,
+            depth_subject: p.depth_subject, depth_ev: p.depth_ev, depth_fg_ev: p.depth_fg_ev, display: p.display, ..Default::default()
+        }
+    }
+
     fn no_depth(&self) -> bool {
         [self.depth_ev, self.depth_fg_ev, self.depth_cool, self.depth_desat, self.depth_subj_warm] == [0.0; 5]
     }
 
     fn no_colour(&self) -> bool {
-        [self.tint_shadows.1, self.tint_mids.1, self.tint_highlights.1, self.ambient.1, self.ambient_mid.1, self.ambient_high.1, self.ambient_desat, self.light_boost, self.density, self.chroma_knee, self.hue_drift, self.skin_compress, self.sat_shadows, self.sat_highlights].iter().all(|v| *v == 0.0)
+        [self.tint_shadows.1, self.tint_mids.1, self.tint_highlights.1, self.ambient.1, self.ambient_mid.1, self.ambient_high.1, self.ambient_desat, self.light_boost, self.density, self.dye, self.skin_turn, self.chroma_knee, self.hue_drift, self.skin_compress, self.sat_shadows, self.sat_highlights].iter().all(|v| *v == 0.0)
             && self.hue_vs_hue.is_empty() && self.hue_vs_sat.is_empty() && (self.palette_anchors.is_empty() || (self.palette_pull == 0.0 && self.palette_off_desat == 0.0)) && (self.light_anchors.is_empty() || self.light_pull == 0.0) && self.chroma == 1.0
     }
 }
@@ -214,7 +239,8 @@ impl Colour<'_> {
 
         let w = smooth(c0, 0.0, 0.03);
         let (mut h, c) = (wrap(h0 + self.hh.at(h0) * w), c0 * (1.0 + self.hs.at(h0) * w));
-        h = wrap(h + p.skin_compress * turn(SKIN, h) * window(h, SKIN, 32.0));
+        let centre = SKIN + p.skin_off;
+        h = wrap(h + (p.skin_turn + p.skin_compress * turn(centre, h)) * window(h, centre, 32.0));
         let skin = [l, c, h];
         if p.hue_drift != 0.0 {
             // hue moves with intensity as on print stock: red to orange, green to olive, blue to cyan (amounts are assumptions)
@@ -241,7 +267,8 @@ impl Colour<'_> {
 
         // strength of colour; strong colours darken a little
         let c1 = o[1].qhypot(o[2]);
-        let mut c2 = c1 * p.chroma;
+        let (mut l, mut c2) = (l, c1 * p.chroma);
+        if p.dye > 0.0 { (l, c2) = deepen([l, o[1] * p.chroma, o[2] * p.chroma], p.dye) }
         if p.chroma_knee > 0.0 { c2 = p.chroma_knee * (c2 / p.chroma_knee).qtanh() }
         let k = c2 / c1.max(1e-9) * (1.0 - p.sat_shadows * (1.0 - smooth(stops, -6.0, -2.0)) - p.sat_highlights * smooth(stops, 1.0, 3.5));
         o = [l * (1.0 - p.density * c2), o[1] * k, o[2] * k];
@@ -261,6 +288,16 @@ impl Colour<'_> {
         }
         from_lab(o)
     }
+}
+
+/// Lightness and chroma of a colour (Oklab) seen through more dye: each of its three lights to a power, the strongest staying.
+fn deepen(lab: V3, dye: f64) -> (f64, f64) {
+    let v = from_lab(lab);
+    // the strongest of the three, without the crease a plain maximum has; exact for greys
+    let n = (v.iter().map(|v| v.max(0.0).powi(12)).sum::<f64>() / 3.0).qpow(1.0 / 12.0);
+    if n < 1e-9 { return (lab[0], lab[1].qhypot(lab[2])) }
+    let [l, a, b] = to_lab(v.map(|v| (v.abs() / n).qpow(1.0 + dye).copysign(v) * n));
+    (l, a.qhypot(b))
 }
 
 /// Python's round of a size.
@@ -307,11 +344,12 @@ fn gains(x: &mut Img, g: impl Fn(usize) -> f64 + Sync) {
     x.d.par_chunks_exact_mut(3).enumerate().with_min_len(1024).for_each(|(i, p)| { let k = g(i); p.iter_mut().for_each(|v| *v = (*v as f64 * k) as f32) });
 }
 
-/// Exposure, white balance, contrast, zones and local contrast.
+/// Exposure, white balance, black and white, contrast, zones and local contrast.
 fn tone(x: &mut Img, p: &Params) {
     let k = p.slope.map(|s| s * p.exposure.qexp2());
     x.each_px(|q| {
-        let v: V3 = std::array::from_fn(|i| q[i] as f64 * k[i]);
+        let mut v: V3 = std::array::from_fn(|i| q[i] as f64 * k[i]);
+        if let Some(m) = p.mono { v = [(v[0] * m[0] + v[1] * m[1] + v[2] * m[2]).max(0.0); 3] }
         let g = if p.contrast == 1.0 { 1.0 } else { (luma(v).max(1e-9) / p.pivot).qpow(p.contrast - 1.0) };
         (0..3).for_each(|i| q[i] = (v[i] * g) as f32);
     });
@@ -402,7 +440,8 @@ pub fn display(x: &mut Img, d: &Display) {
         let mut v = v.map(|v| v * t / y);
         let k = smooth(t, d.white_desat_start, 1.0);
         if k > 0.0 { let [l, a, b] = to_lab(v); v = from_lab([l, a * (1.0 - k), b * (1.0 - k)]) }
-        q.copy_from_slice(&fit_srgb(cf_core::color::apply(&K.srgb, v)).map(|v| oetf(v) as f32));
+        let v = cf_core::color::apply(&K.srgb, v);
+        q.copy_from_slice(&if d.ease > 0.0 { ease_srgb(v, d.ease) } else { fit_srgb(v) }.map(|v| oetf(v) as f32));
     });
 }
 
@@ -415,4 +454,18 @@ pub fn render(x: &Img, p: &Params, near: Option<&Img>) -> Img {
 /// Display-coded 0..1 to 8 bits.
 pub fn to8(x: &Img) -> Vec<u8> {
     x.d.par_iter().with_min_len(4096).map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// More dye: greys stay, colours deepen and gain colour, blue most and green least.
+    #[test]
+    fn dye() {
+        for g in [0.01, 0.18, 0.9] { let v = to_lab([g; 3]); let (l, c) = deepen(v, 0.3); assert!((l - v[0]).abs() < 1e-6 && c < 1e-6) }
+        let fall = |v: V3| { let a = to_lab(v); let (l, c) = deepen(a, 0.3); let d = 3.0 * (l / a[0]).qlog2(); println!("{v:?}: {d:.2} stops, chroma x{:.2}", c / a[1].qhypot(a[2])); assert!(c > a[1].qhypot(a[2])); d };
+        let (r, g, b, skin) = (fall([0.4, 0.08, 0.05]), fall([0.08, 0.3, 0.06]), fall([0.04, 0.08, 0.4]), fall([0.5, 0.33, 0.24]));
+        assert!(b < r && r < g && g < 0.05 && skin < 0.0 && skin > r);
+    }
 }

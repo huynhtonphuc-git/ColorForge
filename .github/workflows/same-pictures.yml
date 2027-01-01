@@ -1,4 +1,4 @@
-# Windows and Mac must make the same pictures: both develop the same freely licensed (CC0) raw files, and the results are compared.
+# Windows and Mac must make the same pictures: both develop the same artificial raw photo, and the results are compared.
 name: Same pictures on Windows and Mac
 on:
   workflow_dispatch:
@@ -28,15 +28,8 @@ jobs:
             rust/target
           key: pictures-${{ matrix.name }}-${{ hashFiles('rust/Cargo.lock') }}
       - run: bash packaging/models.sh
-      - name: Photos from raw.pixls.us (CC0)
-        run: |
-          mkdir -p photos; cd photos
-          get() { curl -fL --retry 5 --retry-all-errors -o "$1" "https://raw.pixls.us/data/$2"; echo "$3  $1" >> sums.txt; }
-          get phone.dng "Apple/iPhone%20XS/IMG_1105.dng" 50bc64ee8cfbbfb6c0531e29ab428ff985506a16fe2d1d2e74656f21b54505f6
-          get camera.pef "PENTAX/PENTAX%20K-r/IMGP4424.PEF" dd0d7b76d89039995d253adddcfb44d131414fad2179610d9ea4d8d4bb876b7b
-          if command -v sha256sum > /dev/null; then sha256sum -c sums.txt; else shasum -a 256 -c sums.txt; fi
       - run: cargo build --release --locked -p cf-bench
-      - run: for m in raw chrome nega cine; do target/release/cf-bench run data out $m photos/phone.dng photos/camera.pef; done
+      - run: target/release/cf-bench photo test.dng && for m in raw chrome nega cine; do target/release/cf-bench run data out $m test.dng; done
       - if: matrix.name == 'windows'
         run: cp target/release/cf-bench.exe out/
       - uses: actions/upload-artifact@v4

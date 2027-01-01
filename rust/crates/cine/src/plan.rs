@@ -8,6 +8,9 @@ use crate::stats::{interest, palette_fit, weighted_median, Check, Stats};
 use cf_core::{ops, Img};
 
 const KEY_GAIN: f64 = 0.85;
+/// Dye power for a density of 1, and where colours start to be eased into sRGB (ACES 2.0 starts at 0.75). Both `assumption`, by eye.
+const DYE: f64 = 0.6;
+const EASE: f64 = 0.78;
 /// Warmth human editors add to mids and highlights, and how far they hold an existing cast back (measured).
 const EDITOR_WARM: [f64; 3] = [0.0, 0.0072, 0.0108];
 const CAST_HOLD: [f64; 3] = [0.0, 0.2, 0.3];
@@ -115,6 +118,7 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     let editor = if on && y.light_anchors.is_empty() && y.role_targets.is_empty() { k * match y.tonal() { "night" => 0.3, "dusk" => 0.7, _ => 1.0 } } else { 0.0 };
     if editor > 0.0 { gain = (gain + editor * (0.25 * gain + 0.75 * (0.77 * c_now + 0.0415) / c_now - gain)).clamp(0.75, 1.7) }
     if let Some(f) = film { gain *= f[3].qpow(y.cine) }
+    gain *= 1.0 - y.fade;
     let chroma = 1.0 + (gain - 1.0) * k;
     let cool = y.skip_editor_warm || (y.anchor_range.0 >= 180.0 && y.anchor_range.1 <= 290.0);
     if editor > 0.0 && !cool {
@@ -152,14 +156,17 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
         (amb, amb_mid, amb_high) = (r[0], r[1], r[2]);
     }
 
+    // skin keeps the photo's own hue unless that lies outside what skin is (40 to 62 degrees, from published measurements of 188 people)
+    let skin = if y.fresh && on { (turn(s.skin_hue, SKIN), k * (s.skin_hue.clamp(40.0, 62.0) - s.skin_hue)) } else { (0.0, 0.0) };
+    let (density, dye) = if y.fresh { (0.0, DYE * y.density * k) } else { (y.density * k, 0.0) };
     let peak = if on { (0.18 * (at(s.p99) + hi).qexp2() * 1.15).clamp(1.0, 64.0) } else { b.peak_in };
     let p = Params {
         exposure: ev, slope, contrast: con, pivot: 0.18 * key.qexp2(), shadows_ev: sh, highlights_ev: hi, local_tone: y.local_tone * k, local_contrast: 1.0 + (y.local_contrast - 1.0) * k, tint_shadows: tints[0], tint_mids: tints[1],
         tint_highlights: tints[2], hue_vs_hue, hue_vs_sat: if sky > 0.0 { vec![(190.0, 0.0), (245.0, -sky), (295.0, 0.0)] } else { vec![] },
         palette_anchors: if (y.pull != 0.0 || y.off_desat != 0.0) && on { y.anchors.iter().map(|o| wrap(anchor + o)).collect() } else { vec![] }, palette_pull: y.pull * ka, palette_off_desat: y.off_desat * ka, light_anchors: lights,
-        light_pull: y.light_pull * k, light_boost: y.light_boost * k, ambient: amb, ambient_mid: amb_mid, ambient_high: amb_high, ambient_desat: y.ambient_desat * k, light_keep: y.light_keep * k, chroma, density: y.density * k,
-        chroma_knee: if on { y.chroma_knee } else { 0.0 }, hue_drift: y.hue_drift * k, skin_compress: y.skin_compress * k, skin_protect: y.skin_protect * k, sat_shadows: y.sat_shadows * k, sat_highlights: y.sat_highlights * k,
-        display: Display { peak_in: peak, ..shown }, ..Default::default()
+        light_pull: y.light_pull * k, light_boost: y.light_boost * k, ambient: amb, ambient_mid: amb_mid, ambient_high: amb_high, ambient_desat: y.ambient_desat * k, light_keep: y.light_keep * k, chroma, density, dye, skin_off: skin.0, skin_turn: skin.1,
+        chroma_knee: if on { y.chroma_knee } else { 0.0 }, hue_drift: y.hue_drift * k, skin_compress: y.skin_compress * k * if y.fresh { 0.4 } else { 1.0 }, skin_protect: y.skin_protect * k, sat_shadows: y.sat_shadows * k, sat_highlights: y.sat_highlights * k,
+        display: Display { peak_in: peak, ease: if y.fresh && on { EASE } else { 0.0 }, ..shown }, ..Default::default()
     };
     (p, Targets { key, spread, chroma: c_now * chroma })
 }
@@ -175,21 +182,26 @@ pub fn solve(proxy: &Img, s: &Stats, y: &Spec, strength: f64, rounds: usize) -> 
         let ev = (p.exposure + 0.8 * ek).max(y.exposure_limit.0).min(top);
         p.exposure = ev.min((4.5 - s.p99).max(ev.min(0.0)));
         p.contrast = (p.contrast * es.qpow(0.6)).clamp(y.contrast_limit.0, y.contrast_limit.1);
-        p.chroma = (p.chroma * ec.qpow(0.8)).clamp((y.chroma_limit.0 * 0.9).min(0.75), (y.chroma_limit.1 * 1.1).max(1.7));
+        p.chroma = (p.chroma * ec.qpow(0.8)).clamp((y.chroma_limit.0 * 0.9).min(0.75) * (1.0 - y.fade), (y.chroma_limit.1 * 1.1).max(1.7));
     }
-    let mut out = linear(proxy, &p, None);
-    p.display.peak_in = scene_white(&out);
-    display(&mut out, &p.display);
-    let c = Check::of(&render(proxy, &Params::neutral(proxy), None), &out);
-    if c.skin_hue || c.skin_chroma || c.garish {
-        if c.skin_hue {
-            for t in [&mut p.tint_shadows, &mut p.tint_mids, &mut p.tint_highlights] { t.1 *= 0.65 }
-            p.palette_pull *= 0.65;
-            p.skin_protect = p.skin_protect.max(0.85 * strength);
+    let neutral = render(proxy, &Params::neutral(proxy), None);
+    // pulled back once; the new operators measure again until nothing is wrong
+    for _ in 0..if y.fresh { 3 } else { 1 } {
+        let mut out = linear(proxy, &p, None);
+        p.display.peak_in = scene_white(&out);
+        display(&mut out, &p.display);
+        let c = Check::of(&neutral, &out);
+        if !(c.skin_hue || c.skin_chroma || c.garish) { break }
+        if c.skin_hue || c.skin_chroma || c.garish {
+            if c.skin_hue {
+                for t in [&mut p.tint_shadows, &mut p.tint_mids, &mut p.tint_highlights] { t.1 *= 0.65 }
+                p.palette_pull *= 0.65;
+                p.skin_protect = p.skin_protect.max(0.85 * strength);
+            }
+            if (c.skin_chroma || c.garish) && p.chroma > 1.0 { p.chroma = 1.0 + 0.5 * (p.chroma - 1.0) }
+            if c.garish { p.chroma_knee = if p.chroma_knee > 0.0 { p.chroma_knee.min(0.24) } else { 0.24 } }
+            p.display.peak_in = scene_white(&linear(proxy, &p, None));
         }
-        if (c.skin_chroma || c.garish) && p.chroma > 1.0 { p.chroma = 1.0 + 0.5 * (p.chroma - 1.0) }
-        if c.garish { p.chroma_knee = if p.chroma_knee > 0.0 { p.chroma_knee.min(0.24) } else { 0.24 } }
-        p.display.peak_in = scene_white(&linear(proxy, &p, None));
     }
     p
 }

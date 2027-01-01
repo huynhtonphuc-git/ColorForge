@@ -54,3 +54,19 @@ fn options_and_grade() {
     let warm = show(json!({"temp": 60}));
     assert!(sum(&warm, 0) > sum(&p.tiles[0], 0) && sum(&warm, 2) < sum(&p.tiles[0], 2));
 }
+
+/// The engine's new operators and choices, off unless asked for.
+#[test]
+fn fresh_looks() {
+    let (e, x) = (engine(), scene());
+    let p = e.preview(&x, ev100(1.8, 1.0 / 60.0, 800.0), &Options::read(&json!({"fresh": true})));
+    p.looks.iter().for_each(|l| println!("{} {} | {}", l.id, l.label, l.note));
+    assert!(p.looks.len() >= 5 && p.tiles.len() == p.looks.len() + 1);
+    assert!(p.looks[0].label == "Recommended" && p.looks.iter().enumerate().all(|(i, l)| l.id == i + 1 && !l.note.is_empty()));
+    for l in &p.looks {
+        let f = cf_cine::to8(&e.finish(&x, l));
+        assert!(apart(&f, &p.tiles[l.id]) < 0.1, "{}", l.label);
+        if l.label == "Black and white" { assert!(f.chunks_exact(3).all(|p| p[0].abs_diff(p[1]) < 2 && p[1].abs_diff(p[2]) < 2)) }
+        for o in &p.looks[..l.id - 1] { assert!(apart(&p.tiles[o.id], &p.tiles[l.id]) > 1.0, "{} is {}", l.label, o.label) }
+    }
+}

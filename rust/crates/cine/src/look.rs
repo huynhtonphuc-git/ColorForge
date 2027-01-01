@@ -53,6 +53,12 @@ pub struct Spec {
     pub role_cast: f64,
     /// 0 = photo-editor tone, 1 = the film median for this light
     pub cine: f64,
+    /// the operators of 2027: dye density, colours eased into sRGB, the photo's own skin hue
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+    /// share of colour taken away
+    #[serde(skip_serializing_if = "crate::grade::zero")]
+    pub fade: f64,
 }
 
 impl Spec {
@@ -111,6 +117,12 @@ pub static TONAL: [Tonal; 5] = [
         palettes: &[("natural", 0.5), ("complementary", 1.0), ("mono_warm", 0.9), ("mono_cool", 1.0), ("mono_free", 0.9), ("fire_ramp", 1.0), ("dusty_accent", 0.9), ("neon", 1.0)],
     },
 ];
+
+impl Tonal {
+    pub fn key(&self) -> f64 { self.key }
+    pub fn spread(&self) -> f64 { self.spread }
+    pub fn contrast(&self) -> f64 { self.display_contrast }
+}
 
 pub struct Palette {
     pub name: String,
@@ -204,7 +216,7 @@ pub fn compose(t: &Tonal, p: &Palette) -> Spec {
         tint_mids: wash(p.tints[1]), tint_highlights: wash(p.tints[2]), hue_vs_hue: vec![], skip_editor_warm: false, sky_desat: p.sky_desat, skin_protect: p.skin_protect, density: t.density * p.density, chroma_knee: p.chroma_knee,
         hue_drift: p.hue_drift, skin_compress: 0.3, sat_shadows: 0.25, sat_highlights: 0.2 * p.sat_highlights, local_tone: 0.75, local_contrast: t.local_contrast, shadow_share: 0.5, split: p.split * k, light_anchors: p.light_anchors.clone(),
         light_pull: p.light_pull, light_boost: p.light_boost, ambient: p.ambient, ambient_desat: p.ambient_desat, light_keep: if p.light_anchors.is_empty() && p.role_targets.is_empty() { t.light_keep } else { 0.0 },
-        role_targets: p.role_targets.clone(), role_reach: p.role_reach, role_cast: p.role_cast, cine: 0.0,
+        role_targets: p.role_targets.clone(), role_reach: p.role_reach, role_cast: p.role_cast, cine: 0.0, fresh: false, fade: 0.0,
     }
 }
 
@@ -249,4 +261,15 @@ pub fn recommend(s: &Stats, ev100: Option<f64>, want: Option<&str>) -> (&'static
 /// The first of the best.
 fn first<T>(v: impl Iterator<Item = (f64, T)>) -> T {
     v.reduce(|a, b| if b.0 > a.0 { b } else { a }).unwrap().1
+}
+
+/// One sentence on what was seen in the photo and what the look does about it.
+pub fn reason(s: &Stats, t: &Tonal, y: &Spec, depth: bool) -> String {
+    let light = match t.name { "day_hard" => "hard daylight", "day_soft" => "soft daylight", "atmosphere" => "haze and a short range of tones", "dusk" => "low or dim light", _ => "a dark scene" };
+    let colour = if s.light_frac > 0.012 && s.light_variety > 4.0 { ", lamps of several colours" } else if s.light_frac > 0.012 { ", coloured lights" } else if s.warm_frac.min(s.cool_frac) > 0.2 { ", warm and cool side by side" } else if s.warm_frac > 0.6 { ", mostly warm colour" } else if s.cool_frac > 0.6 { ", mostly cool colour" } else if s.neutral_frac > 0.6 { ", little colour" } else { "" };
+    let (sh, hi) = (y.tint_shadows, y.tint_highlights);
+    let cool = |w: Wash| w.1 > 0.004 && (180.0..290.0).contains(&crate::color::wrap(w.0));
+    let act = if !y.light_anchors.is_empty() { "lights gathered into a few clean hues" } else if y.palette() == "complementary" || (cool(sh) && !cool(hi)) { "shadows cooler, lights warmer" } else if y.palette() == "mono_warm" || y.palette() == "fire_ramp" { "one warm family of colour" }
+        else if y.palette() == "mono_cool" || cool(sh) { "one cool family of colour" } else { "the photo's own colours, cleaner and deeper" };
+    format!("seen: {light}{colour}. Done: tone of film, {act}{}", if depth { ", background quieter than the subject" } else { "" })
 }
