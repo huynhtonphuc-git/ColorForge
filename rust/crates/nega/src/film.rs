@@ -1,4 +1,5 @@
 //! Film and paper data, baked by tools/bake_negaforge.py.
+use cf_core::fast::Fast;
 use cf_core::cfb::Cfb;
 use cf_core::color::{M3, V3};
 use serde_json::Value;
@@ -100,7 +101,7 @@ impl Film {
 
 #[inline]
 fn transmit(base: f64, dyes: &V3, d: V3) -> f64 {
-    (-std::f64::consts::LN_10 * (base + dyes[0] * d[0] + dyes[1] * d[1] + dyes[2] * d[2]).clamp(0.0, 6.0)).exp()
+    (-std::f64::consts::LN_10 * (base + dyes[0] * d[0] + dyes[1] * d[1] + dyes[2] * d[2]).clamp(0.0, 6.0)).qexp()
 }
 
 /// A film printed on a paper, with everything that does not depend on the picture.

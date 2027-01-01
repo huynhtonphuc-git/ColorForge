@@ -9,7 +9,9 @@ pub mod noise;
 pub mod restore;
 pub mod tiff;
 
+use cf_core::fast::Fast;
 use cf_core::Img;
+use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -34,7 +36,7 @@ pub fn phone_profile(make: &str, model: &str) -> Option<&'static str> {
 /// Denoise strength from the photo's own noise: SNR 50 gives 0.40, SNR 10 gives 0.90. Returns (strength, SNR at 18 %).
 pub fn denoise_strength(s: f64, o: f64) -> (f64, f64) {
     let snr = 0.18 / (s * 0.18 + o).max(1e-12).sqrt();
-    let t = (50f64.ln() - snr.max(1e-3).ln()) / (50f64.ln() - 10f64.ln());
+    let t = (50f64.qln() - snr.max(1e-3).qln()) / (50f64.qln() - 10f64.qln());
     (((0.40 + 0.50 * t).clamp(0.30, 0.95) * 1000.0).round() / 1000.0, (snr * 10.0).round() / 10.0)
 }
 
@@ -65,19 +67,14 @@ pub(crate) fn auto_denoise(net: &denoise::Net, phone: bool, cfa: &mut Img, patte
     let r = json!({"model": "PMRID (ECCV 2020, Apache-2.0)", "strength": strength, "snr18": snr, "lowfreq_sigma_px": denoise::KEEP_SIGMA, "change_sigma_median": q(0.5), "change_sigma_p99": q(0.99), "seconds": t.elapsed().as_secs_f64(),
         "rule": if phone { "phone raw: AI denoise always".to_string() } else { format!("camera raw, SNR {snr} at 18 %: noisy, AI denoise switched on (below {CAMERA_AI_SNR:.0})") }});
     // never touch clipped photosites
-    for ((a, b), c) in cfa.d.iter_mut().zip(&out.d).zip(clip) {
-        if !c {
-            *a = *b;
-        }
-    }
+    cfa.d.par_iter_mut().zip(&out.d).zip(clip).for_each(|((a, b), c)| if !c { *a = *b });
     r
 }
 
 /// Clipped channels lose their ratio and would turn pink: blend to neutral at the brightest channel, as film would go clear there.
 pub(crate) fn neutral_clip(img: &mut Img, clip: &[bool]) {
     use cf_core::ops::{gaussian, Border};
-    use rayon::prelude::*;
-    if !clip.iter().any(|&c| c) {
+    if !clip.par_iter().any(|&c| c) {
         return;
     }
     let (h, w) = (img.h, img.w);
@@ -97,9 +94,9 @@ pub(crate) fn neutral_clip(img: &mut Img, clip: &[bool]) {
 
 pub(crate) fn stats(img: &Img, clip: Option<&[bool]>) -> Value {
     let n = (img.h * img.w) as f64;
-    let neg = img.d.chunks_exact(3).filter(|p| p.iter().any(|&v| v < 0.0)).count() as f64;
+    let neg = img.d.par_chunks_exact(3).filter(|p| p.iter().any(|&v| v < 0.0)).count() as f64;
     let pct = |v: f64| (v / n * 1e5).round() / 1e3;
-    json!({"clipped_pixels_pct": clip.map(|c| pct(c.iter().filter(|&&v| v).count() as f64)), "negative_values_pct": pct(neg)})
+    json!({"clipped_pixels_pct": clip.map(|c| pct(c.par_iter().filter(|v| **v).count() as f64)), "negative_values_pct": pct(neg)})
 }
 
 pub fn load(path: &Path, opt: &Options) -> Result<Scene, String> {

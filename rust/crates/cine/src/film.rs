@@ -1,5 +1,6 @@
 //! What graded films did with similar scenes, as numbers only, and two small models trained by CineForge's author: one nudges a look's
 //! targets toward what suits the scene, the other ranks finished candidates.
+use cf_core::fast::Fast;
 use crate::grade::Display;
 use crate::look::{round, Palette, Spec, Tonal};
 use crate::plan::scene_stops;
@@ -169,7 +170,7 @@ impl Models {
                 let mut s: Vec<(f64, usize)> = self.bank.chunks_exact(DIM).enumerate().map(|(i, b)| (dot(b, v) as f64, i)).collect();
                 s.sort_by(|a, b| b.0.total_cmp(&a.0));
                 s.truncate(self.knn);
-                let w: Vec<f64> = s.iter().map(|q| ((q.0 - s[0].0) / self.tau.max(1e-4)).exp()).collect();
+                let w: Vec<f64> = s.iter().map(|q| ((q.0 - s[0].0) / self.tau.max(1e-4)).qexp()).collect();
                 let t: f64 = w.iter().sum();
                 let g: Vec<f64> = (0..n).map(|j| {
                     let ridge = v.iter().enumerate().map(|(i, v)| (v * self.w[i * n + j]) as f64).sum::<f64>() + self.b[j] as f64;

@@ -1,4 +1,5 @@
 //! From the developed film to display light: the view, the Calibrate sliders and the gamut.
+use cf_core::fast::Fast;
 use crate::stock::*;
 use cf_core::{color::*, ops::*, table::Lut3, wheels::Wheels, Img};
 use std::sync::{Arc, OnceLock};
@@ -39,7 +40,7 @@ impl Default for Adjust {
 
 /// White balance sliders as channel gains that keep luminance.
 pub fn manual_white(temp: f64, tint: f64) -> [f32; 3] {
-    let g = [2f64.powf(temp / 200.0), 2f64.powf(-tint / 200.0), 2f64.powf(-temp / 200.0)];
+    let g = [cf_core::fast::wide::exp2(temp / 200.0), cf_core::fast::wide::exp2(-tint / 200.0), cf_core::fast::wide::exp2(-temp / 200.0)];
     let y = g[0] * 0.2627 + g[1] * 0.6780 + g[2] * 0.0593;
     g.map(|v| (v / y) as f32)
 }
@@ -101,12 +102,12 @@ impl Finish {
     fn px(&self, mut q: [f32; 3]) -> [f32; 3] {
         let luma = |q: &[f32; 3]| q[0] * P3_Y[0] + q[1] * P3_Y[1] + q[2] * P3_Y[2];
         if self.zones != [0.0; 3] {
-            let l = (luma(&q).max(1e-5) / 0.18).log2();
-            let d: f32 = self.zones.iter().zip(ZONES).map(|(s, (c, w))| s * (-0.5 * ((l - c) / w).powi(2)).exp() * (l - c)).sum();
-            q = q.map(|v| v * d.exp2());
+            let l = (luma(&q).max(1e-5) / 0.18).qlog2();
+            let d: f32 = self.zones.iter().zip(ZONES).map(|(s, (c, w))| s * (-0.5 * ((l - c) / w).powi(2)).qexp() * (l - c)).sum();
+            q = q.map(|v| v * d.qexp2());
         }
         if self.contrast != 0.0 {
-            let k = (luma(&q).max(1e-5) / 0.18).powf(self.contrast);
+            let k = (luma(&q).max(1e-5) / 0.18).qpow(self.contrast);
             q = q.map(|v| v * k);
         }
         if self.sat != 1.0 || self.vib != 0.0 {
@@ -140,9 +141,9 @@ pub const HDR_TOP: f32 = 1e4;
 
 /// Developed film to display-linear Display P3. `wheels` act on the film's exposure, before its dyes.
 pub fn develop(t: &Tables, log_h: &Img, a: &Adjust, pitch: f64, hdr: bool) -> Img {
-    let (l10, st) = (2f64.log10(), &t.st);
+    let (l10, st) = (2f64.qlog10(), &t.st);
     let mut x = a.wheels.apply(log_h, st.grey() - a.exposure * l10, [(0.6, 0.35), (0.0, 0.35), (-0.9, 0.4)], 0.12);
-    let off = manual_white(a.temp, a.tint).map(|g| g.log10() + (a.exposure * l10) as f32);
+    let off = manual_white(a.temp, a.tint).map(|g| g.qlog10() + (a.exposure * l10) as f32);
     let fin = Finish::new(a, if hdr { HDR_TOP } else { 1.0 });
     let see = match a.view {
         View::Scanner | View::Projector => {

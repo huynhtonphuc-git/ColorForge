@@ -1,4 +1,6 @@
 //! Display P3 file writers: JPEG, HDR JPEG with a gain map, lossless JPEG XL, linear DNG.
+mod png16;
+use cf_core::fast::Fast;
 use cf_core::color::{self, apply, bradford, inv, mul, M3, V3};
 use cf_core::{ops, Img};
 use rayon::prelude::*;
@@ -8,11 +10,11 @@ pub const SRGB: [[f64; 2]; 3] = [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]];
 pub const P3: [[f64; 2]; 3] = [[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]];
 
 fn oetf(x: f64) -> f64 {
-    if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }
+    if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.qpow(1.0 / 2.4) - 0.055 }
 }
 
 fn eotf(v: f64) -> f64 {
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).qpow(2.4) }
 }
 
 fn quantised(x: f32) -> usize {
@@ -84,14 +86,7 @@ fn to16(v: f32) -> u16 { (v.clamp(0.0, 1.0) * 65535.0).round() as u16 }
 
 /// 16-bit PNG of an sRGB-coded 0..1 picture.
 pub fn srgb_png(x: &Img) -> Result<Vec<u8>, String> {
-    let mut out = vec![];
-    let mut e = png::Encoder::new(&mut out, x.w as u32, x.h as u32);
-    e.set_color(png::ColorType::Rgb);
-    e.set_depth(png::BitDepth::Sixteen);
-    e.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
-    let px: Vec<u8> = x.d.par_iter().with_min_len(4096).flat_map_iter(|&v| to16(v).to_be_bytes()).collect();
-    e.write_header().and_then(|mut f| f.write_image_data(&px)).map_err(|e| e.to_string())?;
-    Ok(out)
+    png16::write(x, to16)
 }
 
 /// 16-bit TIFF of an sRGB-coded 0..1 picture.
@@ -119,7 +114,7 @@ pub fn hdr_jpeg(sdr: &Img, hdr: &Img, quality: u8) -> Result<Vec<u8>, String> {
     let base = encode8(sdr);
     // measured against the 8-bit picture that is really stored
     let back: Vec<f32> = (0..256).map(|i| eotf(i as f64 / 255.0) as f32).collect();
-    let gain: Vec<f32> = hdr.d.par_iter().zip(&base).map(|(&h, &s)| ((h.clamp(0.0, 64.0) + OFF) / (back[s as usize] + OFF)).log2()).collect();
+    let gain: Vec<f32> = hdr.d.par_iter().zip(&base).map(|(&h, &s)| ((h.clamp(0.0, 64.0) + OFF) / (back[s as usize] + OFF)).qlog2()).collect();
     // one range for all three channels; the last 0.01 % on either side may clip
     let (lo, hi) = (ops::percentile(&gain, 0.01).min(0.0) as f32, ops::percentile(&gain, 99.99).max(0.05) as f32);
     let map: Vec<u8> = gain.par_iter().map(|g| ((g - lo) / (hi - lo) * 255.0).round().clamp(0.0, 255.0) as u8).collect();
@@ -144,7 +139,7 @@ pub fn linear_dng(x: &Img, model: &str) -> Vec<u8> {
     let long = |v: u32| v.to_le_bytes().to_vec();
     let short = |v: &[u16]| -> Vec<u8> { v.iter().flat_map(|v| v.to_le_bytes()).collect() };
     let text = |s: &str| [s.as_bytes(), &[0]].concat();
-    let be = (peak.log2() * 10000.0).round() as i32;
+    let be = (peak.qlog2() * 10000.0).round() as i32;
     let size = (x.h * x.w * 6) as u32;
     // tag, type, count, value
     let tags: Vec<Tag> = vec![
@@ -209,7 +204,7 @@ fn tiff16(x: &Img, icc: Vec<u8>, code: impl Fn(f32) -> u16 + Sync + Send) -> Vec
 
 /// The photo without film, for comparison: a plain sRGB picture with a gentle highlight roll-off.
 pub fn plain_jpeg(x: &Img, ev: f64, white: [f32; 3]) -> Result<Vec<u8>, String> {
-    let (m, k) = (color::to32(&color::from_bt2020(&SRGB)), 2f64.powf(ev) as f32);
+    let (m, k) = (color::to32(&color::from_bt2020(&SRGB)), cf_core::fast::wide::exp2(ev) as f32);
     let mut o = x.clone();
     o.each_px(|p| {
         let q = color::apply32(&m, [p[0] * k * white[0], p[1] * k * white[1], p[2] * k * white[2]]);

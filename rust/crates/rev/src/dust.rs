@@ -1,5 +1,6 @@
 //! Dust, hairs and scratches on the scan densities: found as small things that stand out of the film's grain, filled from around them.
 //! Dust blocks light nearly equally in the three channels; dyes do not. Only pixels in the mask change. Thresholds are assumptions.
+use cf_core::fast::Fast;
 use crate::film::round;
 use crate::tri::mean_img;
 use cf_core::morph::{box_mean, box_total, dilate, erode, grow, Regions, Shape};
@@ -137,7 +138,7 @@ fn find(d: &Img, scale: f64, passes: &[Pass]) -> (Vec<bool>, Report) {
                 let a = &ax[l];
                 if !ok[l] || !(a.short / a.long.max(1e-9) < STRAIGHT && a.long > 9.0) || (a.xy == 0.0 && a.xx == a.yy) { continue }
                 let v = if a.xy.abs() > 1e-9 { [a.xy, a.long - a.xx] } else if a.xx >= a.yy { [1.0, 0.0] } else { [0.0, 1.0] };
-                let n = v[0].hypot(v[1]).max(1e-9);
+                let n = v[0].qhypot(v[1]).max(1e-9);
                 let len = (12.0 * a.long).sqrt();
                 let steps = (len + 1.0).ceil() as usize;
                 for sign in [1.0, -1.0] {
@@ -190,7 +191,7 @@ fn speckle(i: u64) -> f32 {
     let mix = |mut z: u64| { z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9); z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb); z ^ (z >> 31) };
     let v = mix(i.wrapping_mul(0x9e3779b97f4a7c15).wrapping_add(0x9e3779b97f4a7c15));
     let (a, b) = (((v >> 32) as f32 + 1.0) / 4294967296.0, (v as u32) as f32 / 4294967296.0);
-    (-2.0 * a.ln()).sqrt() * (std::f32::consts::TAU * b).cos()
+    (-2.0 * a.qln()).sqrt() * (std::f32::consts::TAU * b).cos()
 }
 
 /// Fills the masked pixels with the mean of the clean ones nearby and film grain of the picture's own strength.

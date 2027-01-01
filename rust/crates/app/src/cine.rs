@@ -106,7 +106,7 @@ impl Cine {
         let stem = format!("{}__cine{}", input.path.file_stem().unwrap_or_default().to_string_lossy(), look.id);
         let file = (1..).map(|n| if n == 1 { format!("{stem}.{ext}") } else { format!("{stem}_{n}.{ext}") }).find(|f| !dir.join(f).exists()).unwrap();
         let path = dir.join(&file);
-        std::fs::write(&path, &b).map_err(|e| format!("{file} could not be written: {e}"))?;
+        cf_core::save(&path, &b).map_err(|e| format!("{file} could not be written: {e}"))?;
         let moved: Map<String, Value> = grade.show().into_iter().filter_map(|(k, v)| v.as_f64().filter(|v| *v != 0.0).map(|v| (k, json!(r1(v))))).collect();
         let s = r1(t.elapsed().as_secs_f64());
         let r = json!({"file": file, "path": path.to_string_lossy(), "bytes": b.len(), "shape": [x.h, x.w, 3], "seconds": s, "format": format, "look": look.label, "look_id": look.id, "grade": moved});

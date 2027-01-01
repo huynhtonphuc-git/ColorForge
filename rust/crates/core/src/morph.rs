@@ -213,7 +213,6 @@ fn cubic(t: f32) -> [f32; 4] {
 /// m: target position to source position. Cubic interpolation.
 fn affine(x: &Img, h: usize, w: usize, m: [[f64; 3]; 2], nearest: bool) -> Img {
     let c = x.c;
-    let tab: Vec<[f32; 4]> = (0..32).map(|i| cubic(i as f32 / 32.0)).collect();
     let mut o = Img::new(h, w, c);
     let clamp = |p: i64, n: usize| p.clamp(0, n as i64 - 1) as usize;
     o.d.par_chunks_mut(w * c).enumerate().for_each(|(y, r)| {
@@ -225,12 +224,12 @@ fn affine(x: &Img, h: usize, w: usize, m: [[f64; 3]; 2], nearest: bool) -> Img {
                 px.copy_from_slice(&x.d[at * c..(at + 1) * c]);
                 continue;
             }
-            let (qx, qy) = ((sx * 32.0).round_ties_even() as i64, (sy * 32.0).round_ties_even() as i64);
-            let (kx, ky) = (&tab[(qx & 31) as usize], &tab[(qy & 31) as usize]);
-            let xs: [usize; 4] = std::array::from_fn(|j| clamp((qx >> 5) - 1 + j as i64, x.w) * c);
+            let (ix, iy) = (sx.floor() as i64, sy.floor() as i64);
+            let (kx, ky) = (cubic((sx - sx.floor()) as f32), cubic((sy - sy.floor()) as f32));
+            let xs: [usize; 4] = std::array::from_fn(|j| clamp(ix - 1 + j as i64, x.w) * c);
             px.fill(0.0);
             for (j, wy) in ky.iter().enumerate() {
-                let row = x.row(clamp((qy >> 5) - 1 + j as i64, x.h));
+                let row = x.row(clamp(iy - 1 + j as i64, x.h));
                 for (wx, &s) in kx.iter().zip(&xs) {
                     let k = wx * wy;
                     px.iter_mut().zip(&row[s..s + c]).for_each(|(a, v)| *a += k * v);

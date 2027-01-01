@@ -1,5 +1,6 @@
 //! Solves the parameters that bring this photo to a look's targets: first computed from the measurements, then corrected on a small copy
 //! by measuring what came out.
+use cf_core::fast::Fast;
 use crate::color::*;
 use crate::grade::*;
 use crate::look::Spec;
@@ -24,17 +25,17 @@ fn cinema(tonal: &str) -> [f64; 4] {
 
 /// The scene tone, in stops about grey, that the display shows at `stops`.
 pub fn scene_stops(stops: f64, d: &Display) -> f64 {
-    let (c, want) = (Curve2::new(d), 0.18 * stops.exp2());
-    let (mut lo, mut hi) = (-14.0, (d.peak_in / 0.18).log2());
+    let (c, want) = (Curve2::new(d), 0.18 * stops.qexp2());
+    let (mut lo, mut hi) = (-14.0, (d.peak_in / 0.18).qlog2());
     for _ in 0..60 {
         let mid = 0.5 * (lo + hi);
-        if c.at(0.18 * mid.exp2()) < want { lo = mid } else { hi = mid }
+        if c.at(0.18 * mid.qexp2()) < want { lo = mid } else { hi = mid }
     }
     0.5 * (lo + hi)
 }
 
-fn vec((h, c): Wash) -> (f64, f64) { let (s, k) = h.to_radians().sin_cos(); (c * k, c * s) }
-fn wash(x: f64, y: f64) -> Wash { (hue(x, y), x.hypot(y)) }
+fn vec((h, c): Wash) -> (f64, f64) { let (s, k) = cf_core::fast::wide::sin_cos_deg(h); (c * k, c * s) }
+fn wash(x: f64, y: f64) -> Wash { (hue(x, y), x.qhypot(y)) }
 fn sum(a: Wash, b: Wash) -> Wash { let (a, b) = (vec(a), vec(b)); wash(a.0 + b.0, a.1 + b.1) }
 
 pub struct Targets {
@@ -65,7 +66,7 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     let key = s.median + ev;
 
     // contrast about the photo's own median, then shadows and highlights each to their place
-    let con = (1.0 + ((y.spread / s.spread.max(0.5)).powf(0.7) - 1.0) * k).clamp(y.contrast_limit.0, y.contrast_limit.1);
+    let con = (1.0 + ((y.spread / s.spread.max(0.5)).qpow(0.7) - 1.0) * k).clamp(y.contrast_limit.0, y.contrast_limit.1);
     let spread = s.spread * con;
     let (mut below, mut above) = (y.shadow_share * spread, (1.0 - y.shadow_share) * spread);
     if let Some(f) = film { below += y.cine * k * (f[1] - f[0]); above += y.cine * k * (f[0] - f[2]) }
@@ -77,7 +78,7 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     let wb = y.wb_neutralize * k;
     let slope = match s.neutral_rgb {
         Some(n) if wb > 0.0 => {
-            let g = n.map(|v| (1.0 / v.max(1e-6)).powf(wb).clamp(0.85, 1.18));
+            let g = n.map(|v| (1.0 / v.max(1e-6)).qpow(wb).clamp(0.85, 1.18));
             let l = luma(std::array::from_fn(|i| g[i] * n[i]));
             g.map(|v| v / l)
         }
@@ -99,7 +100,7 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     if y.split > 0.0 && on {
         // the warm/cool separation the scene's light already has, made stronger in its own direction
         let (da, db) = (s.zone_ab[2].0 - s.zone_ab[0].0, s.zone_ab[2].1 - s.zone_ab[0].1);
-        let (mag, u) = (da.hypot(db), vec((SKIN, 1.0)));
+        let (mag, u) = (da.qhypot(db), vec((SKIN, 1.0)));
         let base = if da * u.0 + db * u.1 >= -0.004 { SKIN } else { SKIN + 180.0 };
         let lean = if mag > 0.006 { turn(hue(da, db), base).clamp(-20.0, 20.0) } else { 0.0 };
         let h = wrap(base + lean);
@@ -109,11 +110,11 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
     }
 
     // chroma toward the look's and toward what editors make of such a photo
-    let c_now = (s.chroma_p95 * (ev / 3.0).exp2()).max(1e-4);
-    let mut gain = (y.chroma_p95 / c_now).powf(0.4).clamp(y.chroma_limit.0, y.chroma_limit.1);
+    let c_now = (s.chroma_p95 * (ev / 3.0).qexp2()).max(1e-4);
+    let mut gain = (y.chroma_p95 / c_now).qpow(0.4).clamp(y.chroma_limit.0, y.chroma_limit.1);
     let editor = if on && y.light_anchors.is_empty() && y.role_targets.is_empty() { k * match y.tonal() { "night" => 0.3, "dusk" => 0.7, _ => 1.0 } } else { 0.0 };
     if editor > 0.0 { gain = (gain + editor * (0.25 * gain + 0.75 * (0.77 * c_now + 0.0415) / c_now - gain)).clamp(0.75, 1.7) }
-    if let Some(f) = film { gain *= f[3].powf(y.cine) }
+    if let Some(f) = film { gain *= f[3].qpow(y.cine) }
     let chroma = 1.0 + (gain - 1.0) * k;
     let cool = y.skip_editor_warm || (y.anchor_range.0 >= 180.0 && y.anchor_range.1 <= 290.0);
     if editor > 0.0 && !cool {
@@ -151,9 +152,9 @@ pub fn plan(s: &Stats, y: &Spec, strength: f64) -> (Params, Targets) {
         (amb, amb_mid, amb_high) = (r[0], r[1], r[2]);
     }
 
-    let peak = if on { (0.18 * (at(s.p99) + hi).exp2() * 1.15).clamp(1.0, 64.0) } else { b.peak_in };
+    let peak = if on { (0.18 * (at(s.p99) + hi).qexp2() * 1.15).clamp(1.0, 64.0) } else { b.peak_in };
     let p = Params {
-        exposure: ev, slope, contrast: con, pivot: 0.18 * key.exp2(), shadows_ev: sh, highlights_ev: hi, local_tone: y.local_tone * k, local_contrast: 1.0 + (y.local_contrast - 1.0) * k, tint_shadows: tints[0], tint_mids: tints[1],
+        exposure: ev, slope, contrast: con, pivot: 0.18 * key.qexp2(), shadows_ev: sh, highlights_ev: hi, local_tone: y.local_tone * k, local_contrast: 1.0 + (y.local_contrast - 1.0) * k, tint_shadows: tints[0], tint_mids: tints[1],
         tint_highlights: tints[2], hue_vs_hue, hue_vs_sat: if sky > 0.0 { vec![(190.0, 0.0), (245.0, -sky), (295.0, 0.0)] } else { vec![] },
         palette_anchors: if (y.pull != 0.0 || y.off_desat != 0.0) && on { y.anchors.iter().map(|o| wrap(anchor + o)).collect() } else { vec![] }, palette_pull: y.pull * ka, palette_off_desat: y.off_desat * ka, light_anchors: lights,
         light_pull: y.light_pull * k, light_boost: y.light_boost * k, ambient: amb, ambient_mid: amb_mid, ambient_high: amb_high, ambient_desat: y.ambient_desat * k, light_keep: y.light_keep * k, chroma, density: y.density * k,
@@ -173,8 +174,8 @@ pub fn solve(proxy: &Img, s: &Stats, y: &Spec, strength: f64, rounds: usize) -> 
         if ek.abs() < 0.05 && (es - 1.0).abs() < 0.03 && (ec - 1.0).abs() < 0.04 { break }
         let ev = (p.exposure + 0.8 * ek).max(y.exposure_limit.0).min(top);
         p.exposure = ev.min((4.5 - s.p99).max(ev.min(0.0)));
-        p.contrast = (p.contrast * es.powf(0.6)).clamp(y.contrast_limit.0, y.contrast_limit.1);
-        p.chroma = (p.chroma * ec.powf(0.8)).clamp((y.chroma_limit.0 * 0.9).min(0.75), (y.chroma_limit.1 * 1.1).max(1.7));
+        p.contrast = (p.contrast * es.qpow(0.6)).clamp(y.contrast_limit.0, y.contrast_limit.1);
+        p.chroma = (p.chroma * ec.qpow(0.8)).clamp((y.chroma_limit.0 * 0.9).min(0.75), (y.chroma_limit.1 * 1.1).max(1.7));
     }
     let mut out = linear(proxy, &p, None);
     p.display.peak_in = scene_white(&out);
@@ -209,16 +210,16 @@ impl Depth {
         let k = ((relief - 0.25) / 0.35).clamp(0.0, 1.0) * strength.clamp(0.0, 1.0);
         let (h, w) = (proxy.h, proxy.w);
         let n: Vec<f64> = ops::resize_linear(near, h, w).d.iter().map(|v| *v as f64).collect();
-        let st: Vec<f64> = proxy.d.chunks_exact(3).map(|p| (luma(px(p)).max(1e-6) / 0.18).log2()).collect();
+        let st: Vec<f64> = proxy.d.chunks_exact(3).map(|p| (luma(px(p)).max(1e-6) / 0.18).qlog2()).collect();
         let lab: Vec<_> = proxy.d.chunks_exact(3).map(|p| to_lab(px(p))).collect();
-        let c: Vec<f64> = lab.iter().map(|v| v[1].hypot(v[2])).collect();
+        let c: Vec<f64> = lab.iter().map(|v| v[1].qhypot(v[2])).collect();
         // the plane the interest sits on, the farthest 3 % (sky) left out
         let mut sal = interest(h, w, &st, &c, 2.0);
         sal.iter_mut().zip(&n).for_each(|(s, n)| if *n <= 0.03 { *s = 0.0 });
         let subject = weighted_median(&n, &sal).unwrap_or(0.5);
         let back = k * (subject / 0.25).min(1.0);
         // a warm backdrop such as a sunset is cooled less
-        let (b, a) = SKIN.to_radians().sin_cos();
+        let (b, a) = cf_core::fast::wide::sin_cos_deg(SKIN);
         let far: Vec<f64> = lab.iter().zip(&n).filter(|(_, n)| **n < (subject - 0.15).max(0.05)).map(|(v, _)| v[1] * a + v[2] * b).collect();
         let warm = if far.len() > 50 { far.iter().sum::<f64>() / far.len() as f64 } else { 0.0 };
         let cool = (1.0 - 0.5 * ((warm - 0.015) / 0.03).max(0.0)).clamp(0.5, 1.0);

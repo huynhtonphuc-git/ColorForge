@@ -1,4 +1,4 @@
-Libraries inside ColorForge 3 and their licences. Source code of each: https://crates.io/crates/<name>
+Libraries inside ColorForge 2.0 (Rust) and their licences. Source code of each: https://crates.io/crates/<name>
 
 addr2line 0.27.1  Apache-2.0 OR MIT  https://github.com/gimli-rs/addr2line
 adler2 2.0.1  0BSD OR MIT OR Apache-2.0  https://github.com/oyvindln/adler2
@@ -87,6 +87,7 @@ jxl-oxide-common 1.0.0  MIT OR Apache-2.0  https://github.com/tirr-c/jxl-oxide.g
 jxl-render 0.12.4  MIT OR Apache-2.0  https://github.com/tirr-c/jxl-oxide.git
 jxl-threadpool 1.0.0  MIT OR Apache-2.0  https://github.com/tirr-c/jxl-oxide.git
 jxl-vardct 0.11.1  MIT OR Apache-2.0  https://github.com/tirr-c/jxl-oxide.git
+keyboard-types 0.8.3  MIT OR Apache-2.0  https://github.com/rust-windowing/keyboard-types
 lazy_static 1.5.1  MIT OR Apache-2.0  https://github.com/rust-lang-nursery/lazy-static.rs
 lensfun 0.7.0  LGPL-3.0-or-later  https://github.com/vdavid/lensfun-rs
 libc 0.2.192  MIT OR Apache-2.0  https://github.com/rust-lang/libc
@@ -108,6 +109,7 @@ miniz_oxide 0.8.9  MIT OR Zlib OR Apache-2.0  https://github.com/Frommi/miniz_ox
 miniz_oxide 0.9.1  MIT OR Zlib OR Apache-2.0  https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 moxcms 0.8.2  BSD-3-Clause OR Apache-2.0  https://github.com/awxkee/moxcms.git
 msssim-lite 0.1.1  BSD-3-Clause OR Apache-2.0  https://github.com/awxkee/msssim-lite
+muda 0.22.3  Apache-2.0 OR MIT  https://github.com/tauri-apps/muda
 multiversion 0.9.2  MIT OR Apache-2.0  https://github.com/calebzulawski/multiversion
 multiversion-macros 0.9.2  MIT OR Apache-2.0  https://github.com/calebzulawski/multiversion
 no_std_io2 0.9.4  Apache-2.0 OR MIT  https://github.com/wcampbell0x2a/no-std-io2
@@ -243,7 +245,7 @@ zune-core 0.5.6  MIT OR Apache-2.0 OR Zlib  https://github.com/etemesi254/zune-i
 zune-jpeg 0.5.19  MIT OR Apache-2.0 OR Zlib  https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 
 ====================================================================================================
-addr2line 0.27.1, backtrace 0.3.77, bitflags 2.13.4, bitstream-io 4.11.0, bytemuck 1.25.2, bytemuck_derive 1.12.1, cfg-if 1.0.5, chunked_transfer 1.6.0, core-foundation-sys 0.8.7, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, flate2 1.2.0, form_urlencoded 1.2.3, gimli 0.34.1, hashbrown 0.16.1, hashbrown 0.17.2, httpdate 1.0.4, idna 1.1.0, idna_adapter 1.2.2, imgref 1.12.3, indexmap 2.15.0, itertools 0.14.0, jpeg-encoder 0.7.1, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.35, matrixmultiply 0.3.11, multiversion 0.9.2, multiversion-macros 0.9.2, num 0.4.3, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, object 0.40.0, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, primal-check 0.3.4, rawpointer 0.2.1, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, roxmltree 0.20.0, rustc-demangle 0.1.28, scopeguard 1.2.0, smallvec 1.16.8, stable_deref_trait 1.2.1, tiny_http 0.12.2, unicode-segmentation 1.14.0, url 2.5.9, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.30.1, weezl 0.1.12, wry 0.58.3, zune-core 0.5.6, zune-jpeg 0.5.19
+addr2line 0.27.1, backtrace 0.3.77, bitflags 2.13.4, bitstream-io 4.11.0, bytemuck 1.25.2, bytemuck_derive 1.12.1, cfg-if 1.0.5, chunked_transfer 1.6.0, core-foundation-sys 0.8.7, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, either 1.19.0, equivalent 1.0.3, flate2 1.2.0, form_urlencoded 1.2.3, gimli 0.34.1, hashbrown 0.16.1, hashbrown 0.17.2, httpdate 1.0.4, idna 1.1.0, idna_adapter 1.2.2, imgref 1.12.3, indexmap 2.15.0, itertools 0.14.0, jpeg-encoder 0.7.1, keyboard-types 0.8.3, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.35, matrixmultiply 0.3.11, muda 0.22.3, multiversion 0.9.2, multiversion-macros 0.9.2, num 0.4.3, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, object 0.40.0, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, png 0.18.1, primal-check 0.3.4, rawpointer 0.2.1, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, roxmltree 0.20.0, rustc-demangle 0.1.28, scopeguard 1.2.0, smallvec 1.16.8, stable_deref_trait 1.2.1, tiny_http 0.12.2, unicode-segmentation 1.14.0, url 2.5.9, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.30.1, weezl 0.1.12, wry 0.58.3, zune-core 0.5.6, zune-jpeg 0.5.19
 ====================================================================================================
 Apache License
                         Version 2.0, January 2004
@@ -5102,6 +5104,29 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
+keyboard-types 0.8.3
+====================================================================================================
+Copyright (c) 2017 Pyfisch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+====================================================================================================
 lensfun 0.7.0
 ====================================================================================================
 GNU GENERAL PUBLIC LICENSE
@@ -7227,6 +7252,54 @@ Permission is granted to anyone to use this software for any purpose, including 
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+====================================================================================================
+muda 0.22.3
+====================================================================================================
+MIT License
+
+Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+====================================================================================================
+muda 0.22.3
+====================================================================================================
+SPDXVersion: SPDX-2.1
+DataLicense: CC0-1.0
+PackageName: muda
+DataFormat: SPDXRef-1
+PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
+PackageHomePage: https://tauri.app
+PackageLicenseDeclared: Apache-2.0
+PackageLicenseDeclared: MIT
+PackageCopyrightText: 2020-2022, The Tauri Programme in the Commons Conservancy
+PackageSummary: <text>Menu Utilities for Desktop Applications.
+                </text>
+PackageComment: <text>The package includes the following libraries; see
+Relationship information.
+                </text>
+Created: 2022-12-05T09:00:00Z
+PackageDownloadLocation: git://github.com/tauri-apps/muda
+PackageDownloadLocation: git+https://github.com/tauri-apps/muda.git
+PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
+Creator: Person: Daniel Thompson-Yvetot
 
 ====================================================================================================
 multiversion 0.9.2, multiversion-macros 0.9.2

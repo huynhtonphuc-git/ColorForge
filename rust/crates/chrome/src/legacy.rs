@@ -1,4 +1,5 @@
 //! The physics the graded cards (Legacy, Digital) were fitted with: interimage, Nelson adjacency and one-scale grain.
+use cf_core::fast::Fast;
 use crate::physics::{S_BR, S_DEV, W_DEV};
 use crate::stock::{inverse, Stock};
 use cf_core::{fft::Plan, grain::{noise, std_dev, APERTURE_UM}, ops::*, rng::Rng, Img};
@@ -36,15 +37,15 @@ pub fn acutance(st: &Stock, lh: &Img, a: f64, k_um: [f64; 3], strength: f64, pit
     let plan = Plan::new(lh.h, lh.w, (3.0 * HALATION_UM.max(S_BR) / pitch).ceil() as usize, pitch);
     let g = |s: f64| (-2.0 * PI * PI * s * s) as f32;
     let (gd, gb, gh) = (g(S_DEV), g(S_BR), g(HALATION_UM));
-    let b = plan.transfer(|f| W_DEV as f32 * (gd * f * f).exp() + (1.0 - W_DEV) as f32 * (gb * f * f).exp());
+    let b = plan.transfer(|f| W_DEV as f32 * (gd * f * f).qexp() + (1.0 - W_DEV) as f32 * (gb * f * f).qexp());
     let x = inverse(1.0, &st.loge, &st.density[1]);
     let mut o = lh.clone();
     for c in 0..3 {
         let (k2, hal) = (((2.0 * PI * k_um[c]).powi(2)) as f32, if c == 0 { 0.01f32 } else { 0.0 });
-        let t = plan.transfer(|f| { let t = 1.0 / (1.0 + k2 * f * f); if hal > 0.0 { (1.0 - hal) * t + hal * (gh * f * f).exp() } else { t } });
-        let e = plan.filter(&lh.plane(c).map(|v| (v * std::f32::consts::LN_10).exp()), &t);
+        let t = plan.transfer(|f| { let t = 1.0 / (1.0 + k2 * f * f); if hal > 0.0 { (1.0 - hal) * t + hal * (gh * f * f).qexp() } else { t } });
+        let e = plan.filter(&lh.plane(c).map(|v| (v * std::f32::consts::LN_10).qexp()), &t);
         let (fwd, inv, amax) = (&st.curves.fwd[c], &st.curves.inv[c], st.curves.amax[c]);
-        let s = e.map(|v| 1.0 - fwd.at(v.max(1e-8).log10()) / amax);
+        let s = e.map(|v| 1.0 - fwd.at(v.max(1e-8).qlog10()) / amax);
         let beta = (a / (1.0 - st.amount(x, c) / amax as f64).max(1e-3) * strength) as f32;
         let mut f = plan.filter(&s, &b);
         f.d.par_iter_mut().zip(&s.d).for_each(|(f, &s)| *f = inv.at(amax * (1.0 - (s + beta * s * (s - *f)).clamp(0.0, 1.0))));
@@ -101,7 +102,7 @@ pub fn dye_clouds(st: &Stock, lh: &Img, pitch: f64, cloud_um: f64, strength: f64
             let sg = sr * (a / ar).sqrt();
             let w = (sg / a / 3.0).min(0.6);
             let w2 = w * w;
-            let z = if w < 1e-3 { 0.0 } else { ((w * *n / s).exp() - (w2 / 2.0).exp()) / ((w2.exp() - 1.0) * w2.exp()).sqrt().max(1e-4) };
+            let z = if w < 1e-3 { 0.0 } else { ((w * *n / s).qexp() - (w2 / 2.0).qexp()) / ((w2.qexp() - 1.0) * w2.qexp()).sqrt().max(1e-4) };
             *n = inv.at((a + sg * z).max(0.0));
         });
         o.set_plane(c, &n);
@@ -120,7 +121,7 @@ pub fn k14_grain(st: &Stock, lh: &Img, pitch: f64, strength: f64) -> Img {
         let mut n = noise(lh.h, lh.w, &mut rng);
         if c_px >= 0.5 {
             let r = (4.0 * c_px + 0.5) as isize;
-            let k: Vec<f64> = (-r..=r).map(|i| (-0.5 * (i as f64 / c_px).powi(2)).exp()).collect();
+            let k: Vec<f64> = (-r..=r).map(|i| (-0.5 * (i as f64 / c_px).powi(2)).qexp()).collect();
             let s: f64 = k.iter().sum();
             n = sep_filter(&n, &k.iter().map(|v| (v / s) as f32).collect::<Vec<_>>(), Border::Reflect);
             let g = ((4.0 * PI).sqrt() * c_px) as f32;

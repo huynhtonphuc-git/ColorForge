@@ -30,11 +30,11 @@ fn films() {
     for id in ["kodak_portra_400", "fujifilm_pro_400h", "kodak_vision3_500t"] {
         let film = Film::load(&d, id).unwrap();
         let pr = Printer::load(&d, &film, "recommended").unwrap();
-        let dye = develop(&d, &film, &scene(), &s);
-        let mut lh = ToPaper::new(&film, &pr, &dye).apply(&dye);
+        let dye = develop(&d, &film, scene(), &s);
+        let mut lh = { let t = ToPaper::new(&film, &pr, &dye); dye.map3(|p| t.at(p)) };
         let v = veil(&lh);
         add_veil(&mut lh, &v);
-        let o = print(&lh, &to_print(&pr, &Grade::default(), &lh, [0.0; 3]), [0.0; 3]);
+        let o = lh.map3(printed(&to_print(&pr, &Grade::default(), &lh, [0.0; 3]), [0.0; 3]));
         let mean = |i: &Img, c: usize| i.d.iter().skip(c).step_by(3).map(|&v| v as f64).sum::<f64>() / (i.h * i.w) as f64;
         let got: [f64; 6] = std::array::from_fn(|k| if k < 3 { mean(&dye, k) } else { mean(&o, k - 3) });
         if std::env::var_os("COLORFORGE_PRINT").is_some() { println!("    (\"{id}\", [{}]),", got.map(|v| format!("{v:.6}")).join(", ")); continue }

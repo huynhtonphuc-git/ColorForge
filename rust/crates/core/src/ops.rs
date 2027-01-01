@@ -1,5 +1,6 @@
 //! Blur, resize and lookups with the same definitions as the OpenCV calls of ColorForge 2.0.
-use crate::Img;
+use crate::fast::Fast;
+use crate::{fast::simd, Img};
 use rayon::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -38,53 +39,80 @@ pub fn border_index(mut p: isize, n: usize, b: Border) -> Option<usize> {
 pub fn gaussian_kernel(sigma: f64) -> Vec<f32> {
     let n = ((sigma * 8.0 + 1.0).round_ties_even() as usize | 1).max(1);
     let m = (n as f64 - 1.0) * 0.5;
-    let k: Vec<f64> = (0..n).map(|i| (-0.5 * ((i as f64 - m) / sigma).powi(2)).exp()).collect();
+    let k: Vec<f64> = (0..n).map(|i| (-0.5 * ((i as f64 - m) / sigma).powi(2)).qexp()).collect();
     let s: f64 = k.iter().sum();
     k.iter().map(|v| (v / s) as f32).collect()
 }
 
+/// o = mid k0 + (lo1 + hi1) k1 + (lo2 + hi2) k2 + ..., the terms added in this order.
+#[inline(always)]
+fn add_pairs<'a>(o: &mut [f32], mid: &[f32], k: &[f32], pair: impl Fn(usize) -> (&'a [f32], &'a [f32])) {
+    let n = o.len();
+    let mid = &mid[..n];
+    for i in 0..n { o[i] = mid[i] * k[0] }
+    let mut j = 1;
+    while j + 4 <= k.len() {
+        let [(a, b), (c, d), (e, f), (g, h)] = [0, 1, 2, 3].map(|q| { let (l, u) = pair(j + q); (&l[..n], &u[..n]) });
+        let (p, q, r, s) = (k[j], k[j + 1], k[j + 2], k[j + 3]);
+        for i in 0..n { o[i] = o[i] + p * (a[i] + b[i]) + q * (c[i] + d[i]) + r * (e[i] + f[i]) + s * (g[i] + h[i]) }
+        j += 4;
+    }
+    while j < k.len() {
+        let ((a, b), p) = (pair(j), k[j]);
+        let (a, b) = (&a[..n], &b[..n]);
+        for i in 0..n { o[i] += p * (a[i] + b[i]) }
+        j += 1;
+    }
+}
+
 /// Separable filter with a symmetric kernel, along both axes.
 pub fn sep_filter(x: &Img, k: &[f32], b: Border) -> Img {
+    let mut o = Img::new(x.h, x.w, x.c);
+    sep_filter_to(x, k, b, &mut o);
+    o
+}
+
+/// The same into a picture that exists already. Worked through in blocks that stay in the processor's cache, each with its own rows filtered
+/// along x first: main memory is slower than the sums.
+pub fn sep_filter_to(x: &Img, k: &[f32], b: Border, out: &mut Img) {
+    const BLOCK: usize = 2048;
+    assert_eq!((x.h, x.w, x.c), (out.h, out.w, out.c));
     let (h, w, c, r) = (x.h, x.w, x.c, k.len() / 2);
-    let s = x.stride();
-    let mut t = Img::new(h, w, c);
-    let idx: Vec<Option<usize>> = (0..w + 2 * r).map(|i| border_index(i as isize - r as isize, w, b)).collect();
-    t.d.par_chunks_mut(s).zip(x.d.par_chunks(s)).for_each_init(
-        || vec![0f32; (w + 2 * r) * c],
-        |ext, (o, src)| {
-            for (i, j) in idx.iter().enumerate() {
-                match j {
-                    Some(j) => ext[i * c..(i + 1) * c].copy_from_slice(&src[j * c..(j + 1) * c]),
-                    None => ext[i * c..(i + 1) * c].fill(0.0),
+    let (s, half) = (x.stride(), &k[r..]);
+    let rows = (4 * r).clamp(32, 256);
+    // one row's numbers a..e filtered along x
+    let across = |src: &[f32], a: usize, e: usize, ext: &mut Vec<f32>, o: &mut [f32]| {
+        let m = r * c;
+        if a >= m && e + m <= s { return add_pairs(o, &src[a..], half, |j| (&src[a - j * c..], &src[a + j * c..])) }
+        ext.clear();
+        for i in a..e + 2 * m {
+            let i = i as isize - m as isize;
+            let (px, ch) = (i.div_euclid(c as isize), i.rem_euclid(c as isize) as usize);
+            ext.push(border_index(px, w, b).map_or(0.0, |p| src[p * c + ch]));
+        }
+        let ext = &ext[..];
+        add_pairs(o, &ext[m..], half, |j| (&ext[m - j * c..], &ext[m + j * c..]))
+    };
+    out.d.par_chunks_mut(s * rows).enumerate().for_each_init(
+        || (vec![0f32; (rows + 2 * r) * BLOCK], vec![]),
+        |(t, ext), (n, part)| simd(|| {
+            let (y0, count) = (n * rows, part.len() / s);
+            for a in (0..s).step_by(BLOCK) {
+                let e = (a + BLOCK).min(s);
+                for (i, t) in t.chunks_exact_mut(BLOCK).take(count + 2 * r).enumerate() {
+                    match border_index((y0 + i) as isize - r as isize, h, b) {
+                        Some(y) => across(x.row(y), a, e, ext, &mut t[..e - a]),
+                        None => t.fill(0.0),
+                    }
+                }
+                let t = &t[..];
+                for (y, o) in part.chunks_mut(s).enumerate() {
+                    let at = (y + r) * BLOCK;
+                    add_pairs(&mut o[a..e], &t[at..], half, |j| (&t[at - j * BLOCK..], &t[at + j * BLOCK..]));
                 }
             }
-            let mid = &ext[r * c..r * c + s];
-            for (a, v) in o.iter_mut().zip(mid) {
-                *a = v * k[r];
-            }
-            for j in 1..=r {
-                let (lo, hi, kj) = (&ext[(r - j) * c..(r - j) * c + s], &ext[(r + j) * c..(r + j) * c + s], k[r + j]);
-                for ((a, l), u) in o.iter_mut().zip(lo).zip(hi) {
-                    *a += kj * (l + u);
-                }
-            }
-        },
+        }),
     );
-    let mut out = Img::new(h, w, c);
-    let zeros = vec![0f32; s];
-    let row = |y: isize| border_index(y, h, b).map_or(&zeros[..], |j| t.row(j));
-    out.d.par_chunks_mut(s).enumerate().for_each(|(y, o)| {
-        for (a, v) in o.iter_mut().zip(t.row(y)) {
-            *a = v * k[r];
-        }
-        for j in 1..=r {
-            let (lo, hi, kj) = (row(y as isize - j as isize), row(y as isize + j as isize), k[r + j]);
-            for ((a, l), u) in o.iter_mut().zip(lo).zip(hi) {
-                *a += kj * (l + u);
-            }
-        }
-    });
-    out
 }
 
 pub fn gaussian(x: &Img, sigma: f64, b: Border) -> Img {
@@ -138,7 +166,7 @@ fn resample(x: &Img, h: usize, w: usize, wy: &[(usize, Vec<f32>)], wx: &[(usize,
     let mut o = Img::new(h, w, c);
     o.d.par_chunks_mut(w * c).zip(wy.par_iter()).for_each_init(
         || vec![0f32; x.stride()],
-        |line, (out, (y0, ky))| {
+        |line, (out, (y0, ky))| simd(|| {
             line.fill(0.0);
             for (j, k) in ky.iter().enumerate() {
                 for (a, v) in line.iter_mut().zip(x.row(y0 + j)) {
@@ -152,7 +180,7 @@ fn resample(x: &Img, h: usize, w: usize, wy: &[(usize, Vec<f32>)], wx: &[(usize,
                     }
                 }
             }
-        },
+        }),
     );
     o
 }
@@ -270,57 +298,59 @@ pub fn percentile(v: &[f32], p: f64) -> f64 {
     lo + (t - i as f64) * (hi - lo)
 }
 
-/// cv2.remap with INTER_LANCZOS4 and a reflected border; positions are quantised to 1/32 px as OpenCV does.
-pub fn remap_lanczos4(x: &Img, map: impl Fn(usize, usize) -> (f32, f32) + Sync) -> Img {
-    assert_eq!(x.c, 1);
-    let tab: Vec<[f32; 8]> = (0..32).map(|i| lanczos4(i as f32 / 32.0)).collect();
-    let mut o = Img::new(x.h, x.w, 1);
-    o.d.par_chunks_mut(x.w).enumerate().for_each(|(y, r)| {
-        for (i, v) in r.iter_mut().enumerate() {
-            let (sx, sy) = map(y, i);
-            let (qx, qy) = ((sx * 32.0).round_ties_even() as i64, (sy * 32.0).round_ties_even() as i64);
-            let (ix, iy) = ((qx >> 5) as isize - 3, (qy >> 5) as isize - 3);
-            let (kx, ky) = (&tab[(qx & 31) as usize], &tab[(qy & 31) as usize]);
-            let inside = ix >= 0 && iy >= 0 && ix + 8 <= x.w as isize && iy + 8 <= x.h as isize;
-            let mut s = 0.0;
-            for (j, wy) in ky.iter().enumerate() {
-                let mut t = 0.0;
-                if inside {
-                    let row = &x.row(iy as usize + j)[ix as usize..ix as usize + 8];
-                    for (a, b) in row.iter().zip(kx) {
-                        t += a * b;
+/// Moves every pixel: map gives, for an output row and column, where each of the C channels comes from (x, y). Lanczos over 8 x 8 pixels with
+/// OpenCV's weights, borders mirrored. Positions are kept exact; OpenCV rounds them to 1/32 pixel.
+pub fn remap_lanczos4<const C: usize>(x: &Img, map: impl Fn(usize, usize) -> [[f64; 2]; C] + Sync) -> Img {
+    assert_eq!(x.c, C);
+    static TAB: std::sync::OnceLock<Vec<[f32; 8]>> = std::sync::OnceLock::new();
+    // straight lines between 1024 steps are right to 1e-6
+    const N: usize = 1024;
+    let tab = TAB.get_or_init(|| (0..=N).map(|i| lanczos4(i as f64 / N as f64)).collect());
+    let weights = |p: f64| -> (isize, [f32; 8]) {
+        let (i, f) = (p.floor(), (p - p.floor()) * N as f64);
+        let (k, t) = ((f as usize).min(N - 1), f.fract() as f32);
+        let (a, b) = (&tab[k], &tab[k + 1]);
+        (i as isize - 3, std::array::from_fn(|j| a[j] + t * (b[j] - a[j])))
+    };
+    let mut o = Img::new(x.h, x.w, C);
+    o.d.par_chunks_mut(x.w * C).enumerate().for_each(|(y, r)| simd(|| {
+        for (i, v) in r.as_chunks_mut::<C>().0.iter_mut().enumerate() {
+            let at = map(y, i);
+            // the 8 x 8 pixels, their weights and the sum for every channel
+            let sum = |p: [f64; 2]| -> [f32; C] {
+                let ((ix, kx), (iy, ky)) = (weights(p[0]), weights(p[1]));
+                let inside = ix >= 0 && iy >= 0 && ix + 8 <= x.w as isize && iy + 8 <= x.h as isize;
+                let mut s = [0f32; C];
+                for (j, wy) in ky.iter().enumerate() {
+                    let mut t = [0f32; C];
+                    if inside {
+                        let row = &x.row(iy as usize + j)[ix as usize * C..][..8 * C];
+                        for (a, b) in row.as_chunks::<C>().0.iter().zip(&kx) { for c in 0..C { t[c] += a[c] * b } }
+                    } else {
+                        let row = x.row(border_index(iy + j as isize, x.h, Border::Reflect).unwrap());
+                        for (q, b) in kx.iter().enumerate() {
+                            let k = border_index(ix + q as isize, x.w, Border::Reflect).unwrap() * C;
+                            for c in 0..C { t[c] += row[k + c] * b }
+                        }
                     }
-                } else {
-                    let row = x.row(border_index(iy + j as isize, x.h, Border::Reflect).unwrap());
-                    for (q, b) in kx.iter().enumerate() {
-                        t += row[border_index(ix + q as isize, x.w, Border::Reflect).unwrap()] * b;
-                    }
+                    for c in 0..C { s[c] += t[c] * wy }
                 }
-                s += t * wy;
-            }
-            *v = s;
+                s
+            };
+            *v = if at.iter().all(|p| *p == at[0]) { sum(at[0]) } else { std::array::from_fn(|c| sum(at[c])[c]) };
         }
-    });
+    }));
     o
 }
 
-fn lanczos4(x: f32) -> [f32; 8] {
-    const S45: f64 = std::f64::consts::FRAC_1_SQRT_2;
+fn lanczos4(x: f64) -> [f32; 8] {
+    use std::f64::consts::{FRAC_1_SQRT_2 as S45, FRAC_PI_4};
     const CS: [[f64; 2]; 8] = [[1., 0.], [-S45, -S45], [0., 1.], [S45, -S45], [-1., 0.], [S45, S45], [0., -1.], [-S45, S45]];
-    let mut c = [0f32; 8];
-    if x < f32::EPSILON {
-        c[3] = 1.0;
-        return c;
-    }
-    let y0 = -(x as f64 + 3.0) * std::f64::consts::FRAC_PI_4;
-    let (s0, c0) = y0.sin_cos();
-    let mut sum = 0f32;
-    for (i, v) in c.iter_mut().enumerate() {
-        let y = -(x as f64 + 3.0 - i as f64) * std::f64::consts::FRAC_PI_4;
-        *v = ((CS[i][0] * s0 + CS[i][1] * c0) / (y * y)) as f32;
-        sum += *v;
-    }
-    c.map(|v| v / sum)
+    if x == 0.0 || x == 1.0 { return std::array::from_fn(|i| (i == 3 + x as usize) as u8 as f32) }
+    let (s0, c0) = (-(x + 3.0) * FRAC_PI_4).sin_cos();
+    let c: [f64; 8] = std::array::from_fn(|i| (CS[i][0] * s0 + CS[i][1] * c0) / ((x + 3.0 - i as f64) * FRAC_PI_4).powi(2));
+    let sum: f64 = c.iter().sum();
+    c.map(|v| (v / sum) as f32)
 }
 
 #[cfg(test)]

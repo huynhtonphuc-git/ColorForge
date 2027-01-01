@@ -1,10 +1,13 @@
 //! The NegaForge engine behind the app: input, negative, darkroom print, grading, output, with each stage kept so sliders stay quick.
+use cf_core::fast::Fast;
 use crate::film::{Data, Film, Printer};
 use crate::{develop as dev, light, print as pr};
 use cf_core::color::{self, M3, V3};
 use cf_core::{ops::*, table::Lut3, Img};
 use cf_raw::denoise::Net;
+use rayon::prelude::*;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -89,6 +92,8 @@ pub struct Frame {
     enlarger: Mutex<Option<Enlarger>>,
     tile: Mutex<Option<(Area, Arc<Img>)>>,
     seconds: f64,
+    /// taken from memory when last opened, so that opening took no time
+    remembered: AtomicBool,
 }
 
 pub struct Studio {
@@ -103,21 +108,19 @@ pub type Status<'a> = &'a (dyn Fn(&str, &str) + Sync);
 
 fn meter(raw: &Img) -> f64 {
     let (y, x) = (raw.h / 10, raw.w / 10);
-    let mut g: Vec<f32> = (y..raw.h - y).flat_map(|r| raw.row(r)[x * 3 + 1..(raw.w - x) * 3].iter().step_by(3).copied()).collect();
+    let mut g: Vec<f32> = (y..raw.h - y).into_par_iter().flat_map_iter(|r| raw.row(r)[x * 3 + 1..(raw.w - x) * 3].iter().step_by(3).copied()).collect();
     let floor = percentile(&g, 2.0) as f32;
     g.retain(|&v| v > floor);
     if g.is_empty() { return 0.0 }
     let (lo, hi) = (percentile(&g, 1.0).max(1e-9), percentile(&g, 99.5).max(1e-9));
-    let mean = g.iter().map(|&v| (v as f64).clamp(lo, hi).ln()).sum::<f64>() / g.len() as f64;
-    (0.18 / mean.exp()).log2().clamp(-4.0, 4.0)
+    let mean = g.par_chunks(1 << 16).map(|g| g.iter().map(|&v| (v as f64).clamp(lo, hi).qln()).sum::<f64>()).collect::<Vec<_>>().iter().sum::<f64>() / g.len() as f64;
+    (0.18 / mean.qexp()).qlog2().clamp(-4.0, 4.0)
 }
 
 /// The raw of the bridge camera, never below zero.
 fn bridge(scene: &Img, m: &M3) -> Img {
     let m = color::to32(m);
-    let mut o = scene.clone();
-    o.each_px(|p| p.copy_from_slice(&color::apply32(&m, [p[0], p[1], p[2]]).map(|v| v.max(0.0))));
-    o
+    scene.map3(|p| color::apply32(&m, p).map(|v| v.max(0.0)))
 }
 
 impl Studio {
@@ -155,7 +158,7 @@ impl Studio {
         let m = light::bridge_matrix(&self.data, light.0, light.1);
         let raw = bridge(&s.img, &m);
         let ev = meter(&raw);
-        let gain = 2f64.powf(ev);
+        let gain = cf_core::fast::wide::exp2(ev);
         // metered before the film's spectral table, which is not proportional for small values
         let small_raw = fit_side(&raw, PREVIEW_SIDE).map(|v| v * gain as f32);
         Ok(Input { path: path.into(), small_scene: fit_side(&s.img, PREVIEW_SIDE), small_raw, plan: cf_raw::plan(&s.report), scene: s.img, report: s.report, ev, light, matrix: m.map(|r| r.map(|v| v * gain)), options: (p.denoise, p.lens), seconds: t.elapsed().as_secs_f64() })
@@ -165,7 +168,7 @@ impl Studio {
     pub fn open(&self, path: &Path, physics: Physics, status: Status) -> Result<Arc<Frame>, String> {
         let hit = { let m = self.memory.lock().unwrap(); m.iter().find(|f| f.input.path == path && f.physics == physics).cloned() };
         let frame = match hit {
-            Some(f) => f,
+            Some(f) => { f.remembered.store(true, Relaxed); f }
             None => {
                 let (film, options) = (self.film(&physics.film)?, (physics.denoise, physics.lens));
                 let known = { let m = self.memory.lock().unwrap(); m.iter().find(|f| f.input.path == path && f.input.options == options).map(|f| f.input.clone()) };
@@ -175,8 +178,8 @@ impl Studio {
                 };
                 status("physics", "Exposing and developing the negative");
                 let t = Instant::now();
-                let small = dev::develop(&self.data, &film, &input.small_raw, &settings(&input, &physics, input.small_raw.h.max(input.small_raw.w)));
-                Arc::new(Frame { data: self.data.clone(), input, film, physics, small, table: OnceLock::new(), enlarger: Default::default(), tile: Default::default(), seconds: t.elapsed().as_secs_f64() })
+                let small = dev::develop(&self.data, &film, input.small_raw.clone(), &settings(&input, &physics, input.small_raw.h.max(input.small_raw.w)));
+                Arc::new(Frame { remembered: false.into(), data: self.data.clone(), input, film, physics, small, table: OnceLock::new(), enlarger: Default::default(), tile: Default::default(), seconds: t.elapsed().as_secs_f64() })
             }
         };
         let mut m = self.memory.lock().unwrap();
@@ -226,7 +229,7 @@ fn enlarge_part(small: &Img, h: usize, w: usize, (y0, x0, th, tw): Area) -> Img 
 
 impl Frame {
     pub fn seconds(&self) -> Value {
-        json!({"input": r1(self.input.seconds), "physics": r1(self.seconds)})
+        json!({"input": r1(self.input.seconds), "physics": if self.remembered.load(Relaxed) { 0.0 } else { r1(self.seconds) }})
     }
 
     fn setup(&self, a: &Value) -> Result<Setup, String> {
@@ -236,7 +239,7 @@ impl Frame {
         if e.as_ref().is_none_or(|e| e.asked != asked) {
             let printer = Arc::new(Printer::load(&self.data, &self.film, &asked)?);
             let to_paper = pr::ToPaper::new(&self.film, &printer, &self.small);
-            let mut small = to_paper.apply(&self.small);
+            let mut small = self.small.map3(|p| to_paper.at(p));
             let veil = pr::veil(&small);
             pr::add_veil(&mut small, &veil);
             *e = Some(Enlarger { asked, printer, to_paper: Arc::new(to_paper), small: Arc::new(small), veil: Arc::new(veil), last: None });
@@ -255,7 +258,7 @@ impl Frame {
             return cf_out::jpeg(self.table.get_or_init(|| dev::light_table(&self.data, &self.film, &self.small)), 90, None);
         }
         let s = self.setup(a)?;
-        cf_out::jpeg(&pr::print(&s.small, &s.lut, s.off), 90, Some(cf_out::p3_icc()))
+        cf_out::jpeg(&s.small.map3(pr::printed(&s.lut, s.off)), 90, Some(cf_out::p3_icc()))
     }
 
     pub fn before(&self) -> Result<Vec<u8>, String> {
@@ -264,7 +267,7 @@ impl Frame {
 
     fn develop(&self, scene: &Img) -> Img {
         let i = &self.input;
-        dev::develop(&self.data, &self.film, &bridge(scene, &i.matrix), &settings(i, &self.physics, i.scene.h.max(i.scene.w)))
+        dev::develop(&self.data, &self.film, bridge(scene, &i.matrix), &settings(i, &self.physics, i.scene.h.max(i.scene.w)))
     }
 
     /// The full-size negative of one area. The last one is kept, so grading at 1:1 does not develop it again.
@@ -294,22 +297,21 @@ impl Frame {
             return cf_out::jpeg(&dev::light_table(&self.data, &self.film, &dye), 92, None);
         }
         let u = self.setup(a)?;
-        let mut lh = u.to_paper.apply(&dye);
+        let mut lh = dye.map3(|p| u.to_paper.at(p));
         // glare reaches over the whole picture, so a tile takes it from the preview
         pr::add_veil(&mut lh, &enlarge_part(&u.veil, s.h, s.w, at));
-        cf_out::jpeg(&pr::print(&lh, &u.lut, u.off), 92, Some(cf_out::p3_icc()))
+        cf_out::jpeg(&lh.change3(pr::printed(&u.lut, u.off)), 92, Some(cf_out::p3_icc()))
     }
 
     /// Develops and prints at full size, writes the file and returns its record.
     pub fn export(&self, a: &Value, format: &str, dir: &Path) -> Result<Value, String> {
         let t = Instant::now();
         let u = self.setup(a)?;
-        let mut lh = u.to_paper.apply(&self.develop(&self.input.scene));
+        let mut lh = self.develop(&self.input.scene).change3(|p| u.to_paper.at(p));
         let v = pr::veil(&lh);
         pr::add_veil(&mut lh, &v);
         drop(v);
-        let p = pr::print(&lh, &u.lut, u.off);
-        drop(lh);
+        let p = lh.change3(pr::printed(&u.lut, u.off));
         let stem = format!("{}_{}_{}", self.input.path.file_stem().unwrap_or_default().to_string_lossy(), self.film.id, u.printer.paper);
         let (name, bytes) = match format {
             "jxl" => (format!("{stem}.jxl"), cf_out::jxl(&p)?),
@@ -318,7 +320,7 @@ impl Frame {
         };
         std::fs::create_dir_all(dir).map_err(|e| format!("The output folder could not be made: {e}"))?;
         let path = dir.join(&name);
-        std::fs::write(&path, &bytes).map_err(|e| format!("{name} could not be saved: {e}"))?;
+        cf_core::save(&path, &bytes).map_err(|e| format!("{name} could not be saved: {e}"))?;
         Ok(json!({"file": name, "path": path.to_string_lossy(), "source": self.input.path.file_name().map(|n| n.to_string_lossy()), "format": format, "bytes": bytes.len(), "shape": [p.h, p.w, 3], "seconds": r1(t.elapsed().as_secs_f64()), "module": "negaforge",
             "adjust": a, "physics": self.physics.json(), "auto_ev": (self.input.ev * 100.0).round() / 100.0, "scene_light": {"cct": self.input.light.0.round(), "duv": (self.input.light.1 * 1e4).round() / 1e4}, "plan": self.input.plan}))
     }

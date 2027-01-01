@@ -21,6 +21,18 @@ fn pick() -> Option<PathBuf> {
     rfd::FileDialog::new().set_title("Open a photo").add_filter("Raw photos", &all).pick_file()
 }
 
+/// A Mac app gets its shortcuts (quit, hide, copy, paste) from its menu bar.
+#[cfg(target_os = "macos")]
+fn menu() -> Result<muda::Menu, muda::Error> {
+    use muda::{Menu, PredefinedMenuItem as P, Submenu};
+    let app = Submenu::with_items("ColorForge", true, &[&P::about(None, None), &P::separator(), &P::hide(None), &P::hide_others(None), &P::separator(), &P::quit(None)])?;
+    let edit = Submenu::with_items("Edit", true, &[&P::undo(None), &P::redo(None), &P::separator(), &P::cut(None), &P::copy(None), &P::paste(None), &P::select_all(None)])?;
+    let window = Submenu::with_items("Window", true, &[&P::minimize(None), &P::fullscreen(None), &P::close_window(None)])?;
+    let m = Menu::with_items(&[&app, &edit, &window])?;
+    m.init_for_nsapp();
+    Ok(m)
+}
+
 /// Film data and models: beside the program, inside the Mac app, or in the source tree.
 fn data_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -63,6 +75,8 @@ fn main() {
     let view = view.build(&window);
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let view = { use tao::platform::unix::WindowExtUnix; use wry::WebViewBuilderExtUnix; view.build_gtk(window.default_vbox().unwrap()) };
+    #[cfg(target_os = "macos")]
+    let _menu = menu().map_err(|e| eprintln!("no menu bar: {e}")).ok();
     let _view = view.unwrap_or_else(|e| fail(format!("The window could not be opened: {e}. On Windows, ColorForge needs Microsoft Edge WebView2.")));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;

@@ -300,8 +300,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
 
 [[package]]
+name = "cf-bench"
+version = "2.0.0"
+dependencies = [
+ "cf-chrome",
+ "cf-cine",
+ "cf-core",
+ "cf-nega",
+ "cf-out",
+ "cf-raw",
+ "cf-rev",
+ "serde_json",
+]
+
+[[package]]
 name = "cf-chrome"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -312,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "cf-cine"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
  "libm",
@@ -324,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "cf-core"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "rayon",
  "realfft",
@@ -334,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "cf-nega"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -345,9 +359,10 @@ dependencies = [
 
 [[package]]
 name = "cf-out"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
+ "flate2",
  "jixel",
  "jpeg-encoder",
  "png",
@@ -357,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "cf-raw"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
  "lensfun",
@@ -368,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "cf-rev"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-core",
  "cf-out",
@@ -416,7 +431,7 @@ checksum = "ca88cad621b9f8599c2654cdff6ac6b9bf737c51afbc9170b2c5be8665ba7658"
 
 [[package]]
 name = "colorforge"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "cf-chrome",
  "cf-cine",
@@ -427,6 +442,7 @@ dependencies = [
  "cf-rev",
  "dirs 6.0.0",
  "image",
+ "muda",
  "rawler",
  "rfd",
  "serde_json",
@@ -1721,6 +1737,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyboard-types"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
+dependencies = [
+ "bitflags",
+ "serde",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1947,6 +1973,28 @@ name = "msssim-lite"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d263eaaf8ffe950431edabf34ca3fdf9739f72c026b7fe5f6fb16ba75329d25"
+
+[[package]]
+name = "muda"
+version = "0.22.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5073c48b89ec3e90a41614d8cce4872454709a1247ff1dd7e78796fd7ff6343"
+dependencies = [
+ "block2",
+ "crossbeam-channel",
+ "dpi",
+ "gtk",
+ "keyboard-types",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-ui-kit",
+ "png",
+ "thiserror 2.0.30",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "multiversion"

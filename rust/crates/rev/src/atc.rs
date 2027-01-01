@@ -1,5 +1,6 @@
 //! Adaptive Tri-Chrome: what is measured on one frame, in scene exposure. Veil, frame light, grey ridge, colour noise, print contrast.
 //! Measured once on the preview, then applied at any size. Values stay signed (grain around black) up to the colour noise filter.
+use cf_core::fast::Fast;
 use crate::film::round;
 use crate::tri::{lum, lum_img, meter, Meter, LUM};
 use cf_core::morph::{box_mean, dilate, Shape};
@@ -243,22 +244,22 @@ fn frame_light(s: &Img, axis: [f64; 2]) -> Light {
     let s = small(s);
     let y = lum_img(&s);
     let hi = percentile(&y.d, 98.0);
-    let uv: Vec<[f32; 2]> = s.d.chunks_exact(3).zip(&y.d).filter(|(p, y)| { let y = **y as f64; y > (0.03 * hi).max(1e-4) && y < 0.9 * hi && p.iter().all(|v| *v > 0.0) }).map(|(p, _)| [(p[0] / p[1]).log10(), (p[2] / p[1]).log10()]).collect();
+    let uv: Vec<[f32; 2]> = s.d.chunks_exact(3).zip(&y.d).filter(|(p, y)| { let y = **y as f64; y > (0.03 * hi).max(1e-4) && y < 0.9 * hi && p.iter().all(|v| *v > 0.0) }).map(|(p, _)| [(p[0] / p[1]).qlog10(), (p[2] / p[1]).qlog10()]).collect();
     if uv.len() < 300 { return Light::default() }
     let (r, n) = (0.5, 100);
     let h = map2(&uv, r, n, 2.0);
-    let len = axis[0].hypot(axis[1]);
+    let len = axis[0].qhypot(axis[1]);
     let a = axis.map(|v| v / len);
     let (mut best, mut peak) = (f64::MIN, [0.0; 2]);
     for (i, v) in h.d.iter().enumerate() {
         let (u, w) = (centre(i / n, r, n), centre(i % n, r, n));
         let (along, across) = (u * a[0] + w * a[1], w * a[0] - u * a[1]);
-        let p = *v as f64 * (-0.5 * ((along / WB_ALONG).powi(2) + (across / WB_ACROSS).powi(2))).exp();
+        let p = *v as f64 * (-0.5 * ((along / WB_ALONG).powi(2) + (across / WB_ACROSS).powi(2))).qexp();
         if p > best { (best, peak) = (p, [u, w]) }
     }
     let share = uv.iter().filter(|p| near(p, peak)).count() as f64 / uv.len() as f64;
     let conf = ((share - NEAR_LO) / NEAR_SPAN).clamp(0.0, 1.0);
-    let k = conf * (WB_MAX / (conf * peak[0].hypot(peak[1])).max(1e-9)).min(1.0);
+    let k = conf * (WB_MAX / (conf * peak[0].qhypot(peak[1])).max(1e-9)).min(1.0);
     Light { conf: round(conf, 3), near: round(share, 3), peak: peak.map(|v| round(v, 4)), log_gain: [-k * peak[0], 0.0, -k * peak[1]] }
 }
 
@@ -278,7 +279,7 @@ impl Ridge {
     /// The greys are followed through the bands by the path that is best in total (mass, closeness to the roll's grey, small steps), so a
     /// big coloured object is not taken for grey.
     pub fn new(s: &Img) -> Ridge {
-        let px: Vec<(f32, [f32; 2])> = small(s).d.chunks_exact(3).filter(|p| p.iter().all(|v| *v > 1e-4)).map(|p| (lum(p).log10(), [(p[0] / p[1]).log10(), (p[2] / p[1]).log10()])).collect();
+        let px: Vec<(f32, [f32; 2])> = small(s).d.chunks_exact(3).filter(|p| p.iter().all(|v| *v > 1e-4)).map(|p| (lum(p).qlog10(), [(p[0] / p[1]).qlog10(), (p[2] / p[1]).qlog10()])).collect();
         if px.len() < 300 { return Ridge { l: vec![-6.0, 0.0], grey: vec![[0.0; 2]; 2], conf: vec![0.0; 2], cast: [0.0; 2], cast_w: 0.0, toe: None } }
         let l: Vec<f32> = px.iter().map(|p| p.0).collect();
         let q: Vec<f64> = (0..=BINS).map(|i| percentile(&l, 1.0 + i as f64 * 98.5 / BINS as f64)).collect();
@@ -296,12 +297,12 @@ impl Ridge {
         // every band's main colour agreeing is a cast over the whole frame; then greys are looked for around it
         let main: Vec<[f64; 2]> = cand.iter().map(|c| { let mut m = ([0.0; 2], f64::MIN); c.iter().for_each(|p| if p.1 > m.1 { m = *p }); m.0 }).collect();
         let cen = [0, 1].map(|k| median(&main.iter().map(|p| p[k]).collect::<Vec<_>>()));
-        let mad = median(&main.iter().map(|p| (p[0] - cen[0]).hypot(p[1] - cen[1])).collect::<Vec<_>>());
-        let wc = (1.0 - mad / CAST_MAD).clamp(0.0, 1.0) * ((cen[0].hypot(cen[1]) - 0.08) / 0.15).clamp(0.0, 1.0);
+        let mad = median(&main.iter().map(|p| (p[0] - cen[0]).qhypot(p[1] - cen[1])).collect::<Vec<_>>());
+        let wc = (1.0 - mad / CAST_MAD).clamp(0.0, 1.0) * ((cen[0].qhypot(cen[1]) - 0.08) / 0.15).clamp(0.0, 1.0);
         let cast = cen.map(|v| wc * v);
         cand.iter_mut().for_each(|c| c.push((cast, NULL)));
         let d2 = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2);
-        let cost = |b: usize| -> Vec<f64> { let s: f64 = if b < TOE { 0.35 } else { 0.15 }; cand[b].iter().map(|(p, m)| -m.max(1e-4).ln() + d2(*p, cast) / (2.0 * s * s)).collect() };
+        let cost = |b: usize| -> Vec<f64> { let s: f64 = if b < TOE { 0.35 } else { 0.15 }; cand[b].iter().map(|(p, m)| -m.max(1e-4).qln() + d2(*p, cast) / (2.0 * s * s)).collect() };
         let (mut acc, mut back) = (cost(0), vec![]);
         for b in 1..BINS {
             let s: f64 = if b <= TOE { 0.20 } else { 0.06 };
@@ -342,9 +343,9 @@ impl Ridge {
         let (u, v) = (col(0), col(1));
         move |p| {
             let ys = lum(p);
-            let l = ys.max(1e-6).log10();
-            p[0] *= 10f32.powf(-interp(l as f64, &self.l, &u) as f32);
-            p[2] *= 10f32.powf(-interp(l as f64, &self.l, &v) as f32);
+            let l = ys.max(1e-6).qlog10();
+            p[0] *= cf_core::fast::exp10(-interp(l as f64, &self.l, &u) as f32);
+            p[2] *= cf_core::fast::exp10(-interp(l as f64, &self.l, &v) as f32);
             let off = ys - lum(p);
             let k = self.toe.map_or(1.0, |t| { let k = ((l - t[0] as f32) / (t[1] - t[0]).max(1e-3) as f32).clamp(0.0, 1.0); TOE_KEEP + (1.0 - TOE_KEEP) * k * k * (3.0 - 2.0 * k) });
             p.iter_mut().for_each(|v| *v = ys + k * (*v + off - ys));
@@ -387,7 +388,7 @@ impl Model {
 }
 
 fn gains(l: &Light) -> [f32; 3] {
-    l.log_gain.map(|v| 10f64.powf(v) as f32)
+    l.log_gain.map(|v| cf_core::fast::wide::exp10(v) as f32)
 }
 
 fn subtract(x: &mut Img, veil: &Veil, place: Option<Place>, then: impl Fn(&mut [f32]) + Sync) {
@@ -420,7 +421,7 @@ pub struct Noise {
 }
 
 fn planes(s: &Img, e: f32) -> [Img; 2] {
-    [0, 2].map(|c| Img { h: s.h, w: s.w, c: 1, d: s.d.par_chunks_exact(3).map(|p| (p[c] + e).max(0.05 * e).log10() - (p[1] + e).max(0.05 * e).log10()).collect() })
+    [0, 2].map(|c| Img { h: s.h, w: s.w, c: 1, d: s.d.par_chunks_exact(3).map(|p| (p[c] + e).max(0.05 * e).qlog10() - (p[1] + e).max(0.05 * e).qlog10()).collect() })
 }
 
 fn radius(um: f64, px_per_um: f64) -> usize {
@@ -443,7 +444,7 @@ pub fn chroma_noise(s: &Img, px_per_um: f64, lv: Levels) -> Noise {
     let mut on: Vec<bool> = y.d.iter().map(|&v| v.max(1e-5) as f64 > lv.y50).collect();
     if count(&on) < 100 { on.fill(true) }
     // the flat half of it: what differs there is grain, not detail
-    let g = gaussian(&y.map(|v| v.max(1e-5).log10()), 1.0, Border::Reflect101);
+    let g = gaussian(&y.map(|v| v.max(1e-5).qlog10()), 1.0, Border::Reflect101);
     let (h, w) = (g.h, g.w);
     let at = |y: isize, x: isize| g.d[border_index(y, h, Border::Reflect101).unwrap() * w + border_index(x, w, Border::Reflect101).unwrap()];
     let steep: Vec<f32> = (0..h * w).into_par_iter().map(|i| {
@@ -451,7 +452,7 @@ pub fn chroma_noise(s: &Img, px_per_um: f64, lv: Levels) -> Noise {
         let d = |a: [f32; 3], b: [f32; 3]| b[0] - a[0] + 2.0 * (b[1] - a[1]) + b[2] - a[2];
         let gx = d([-1, 0, 1].map(|k| at(y + k, x - 1)), [-1, 0, 1].map(|k| at(y + k, x + 1)));
         let gy = d([-1, 0, 1].map(|k| at(y - 1, x + k)), [-1, 0, 1].map(|k| at(y + 1, x + k)));
-        gx.hypot(gy)
+        gx.qhypot(gy)
     }).collect();
     let t = percentile(&steep.iter().zip(&on).filter(|(_, o)| **o).map(|(v, _)| *v).collect::<Vec<_>>(), 50.0);
     on.iter_mut().zip(&steep).for_each(|(o, v)| *o &= *v as f64 <= t);
@@ -482,11 +483,11 @@ pub fn chroma_denoise(mut s: Img, px_per_um: f64, lv: Levels, nz: Noise) -> Img 
     let out: Vec<Img> = p.iter().zip(nz.n).map(|(p, n)| {
         let mut a = self_guided(p, r, (CHROMA_K * n).powi(2).max(1e-8) as f32);
         let b = self_guided(p, 2 * r, (1.5 * CHROMA_K * n).powi(2).max(1e-8) as f32);
-        a.d.par_iter_mut().zip(&b.d).zip(s.d.par_chunks_exact(3)).for_each(|((a, b), p)| { let w = ((lum(p).max(1e-5) / y50).log10() + 1.0).clamp(0.0, 1.0); *a = w * *a + (1.0 - w) * b });
+        a.d.par_iter_mut().zip(&b.d).zip(s.d.par_chunks_exact(3)).for_each(|((a, b), p)| { let w = ((lum(p).max(1e-5) / y50).qlog10() + 1.0).clamp(0.0, 1.0); *a = w * *a + (1.0 - w) * b });
         a
     }).collect();
     s.d.par_chunks_exact_mut(3).zip(&out[0].d).zip(&out[1].d).for_each(|((p, u), v)| {
-        let (kr, kb) = (10f32.powf(*u), 10f32.powf(*v));
+        let (kr, kb) = (cf_core::fast::exp10(*u), cf_core::fast::exp10(*v));
         let g = (lum(p) + e) / (LUM[0] * kr + LUM[1] + LUM[2] * kb);
         p.copy_from_slice(&[(g * kr - e).max(0.0), (g - e).max(0.0), (g * kb - e).max(0.0)]);
     });
@@ -498,19 +499,19 @@ pub fn contrast_range(s: &Img) -> [f64; 3] {
     let y = lum_img(s);
     let fl = (RANGE_FLOOR * percentile(&y.d, 50.0)).max(1e-6);
     let (my, mx) = (y.h / 10, y.w / 10);
-    let l = y.crop(my, mx, y.h - 2 * my, y.w - 2 * mx).map(|v| (v as f64).max(fl).log10() as f32);
+    let l = y.crop(my, mx, y.h - 2 * my, y.w - 2 * mx).map(|v| (v as f64).max(fl).qlog10() as f32);
     [percentile(&l.d, 1.0), percentile(&l.d, 99.0), fl]
 }
 
 fn soft(x: f32) -> f32 {
     let (hi, lo) = (0.94, 0.02);
-    (if x > hi { hi + (1.0 - hi) * ((x - hi) / (1.0 - hi)).tanh() } else if x < lo { lo + lo * ((x - lo) / lo).tanh() } else { x }).clamp(0.0, 1.0)
+    (if x > hi { hi + (1.0 - hi) * ((x - hi) / (1.0 - hi)).qtanh() } else if x < lo { lo + lo * ((x - lo) / lo).qtanh() } else { x }).clamp(0.0, 1.0)
 }
 
 /// Contrast on lightness only: the frame's own range printed on the full scale, then a little texture and clarity, without halos.
 pub fn print_contrast(mut p3: Img, s: &Img, px_per_um: f64, range: [f64; 3]) -> Img {
     let (lo, span, fl) = (range[0] as f32, (range[1] - range[0]).max(RANGE_MIN) as f32, range[2].max(1e-6) as f32);
-    let l = lum_img(s).map(|y| soft((y.max(fl).log10() - lo) / span));
+    let l = lum_img(s).map(|y| soft((y.max(fl).qlog10() - lo) / span));
     let [a, b, c] = [(0, 0.004), (1, 0.010), (2, 0.025)].map(|(i, eps)| self_guided(&l, radius(DETAIL_UM[i], px_per_um), eps));
     p3.d.par_chunks_exact_mut(3).enumerate().for_each(|(i, p)| {
         let (g2, g6, g24) = (a.d[i], b.d[i], c.d[i]);

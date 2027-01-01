@@ -1,4 +1,5 @@
 //! Measurements: the tone and colour a photo already has, and what a grade did to it. Tone in stops about 18 % grey, colour in Oklch.
+use cf_core::fast::Fast;
 use crate::color::*;
 use crate::grade::{pct, px, size, skin_like, skin_not_light, zones, SKIN};
 use cf_core::{color::V3, ops, solve::median, Img};
@@ -55,7 +56,7 @@ pub fn interest(h: usize, w: usize, st: &[f64], c: &[f64], colour: f64) -> Vec<f
     let soft = blur(h, w, st.iter().copied(), 25.0);
     let detail = blur(h, w, st.iter().zip(&soft.d).map(|(a, b)| (a - *b as f64).abs()), 40.0);
     let at = |i: usize, n: usize| (i as f64 / n as f64 - 0.5) / 0.38;
-    (0..h * w).map(|i| (detail.d[i] as f64 + colour * c[i]) * (-0.5 * (at(i % w, w).powi(2) + at(i / w, h).powi(2))).exp()).collect()
+    (0..h * w).map(|i| (detail.d[i] as f64 + colour * c[i]) * (-0.5 * (at(i % w, w).powi(2) + at(i / w, h).powi(2))).qexp()).collect()
 }
 
 /// The value half of the weight lies under.
@@ -91,7 +92,7 @@ impl Stats {
         } else { x };
         let (h, w, n) = (x.h, x.w, x.h * x.w);
         let y: Vec<f64> = x.d.chunks_exact(3).map(|p| luma(px(p)).max(1e-9)).collect();
-        let st: Vec<f64> = y.iter().map(|y| (y / 0.18).log2().clamp(-10.0, 8.0)).collect();
+        let st: Vec<f64> = y.iter().map(|y| (y / 0.18).qlog2().clamp(-10.0, 8.0)).collect();
         let q = [1.0, 5.0, 50.0, 95.0, 99.0].map(|p| pct(st.clone(), p));
         let mut s = Stats { p5: q[1], median: q[2], p95: q[3], p99: q[4], spread: q[3] - q[1], ..Default::default() };
         s.dark_frac = share(n, |i| st[i] < -3.0);
@@ -99,17 +100,17 @@ impl Stats {
         let soft = blur(h, w, st.iter().copied(), 40.0);
         s.local_contrast = mean(st.iter().zip(&soft.d).map(|(a, b)| (a - *b as f64).abs()), n);
         // haze: lifted blacks, a short range and little local contrast together
-        s.haze = (smooth(q[0] - s.median, -2.5, -1.2) * (1.0 - (s.spread - 2.0) / 3.0).clamp(0.0, 1.0) * (1.0 - (s.local_contrast - 0.12) / 0.25).clamp(0.0, 1.0)).powf(1.0 / 3.0);
+        s.haze = (smooth(q[0] - s.median, -2.5, -1.2) * (1.0 - (s.spread - 2.0) / 3.0).clamp(0.0, 1.0) * (1.0 - (s.local_contrast - 0.12) / 0.25).clamp(0.0, 1.0)).qpow(1.0 / 3.0);
 
         let lab: Vec<V3> = x.d.chunks_exact(3).map(|p| to_lab(px(p))).collect();
-        let c: Vec<f64> = lab.iter().map(|v| v[1].hypot(v[2])).collect();
+        let c: Vec<f64> = lab.iter().map(|v| v[1].qhypot(v[2])).collect();
         let hu: Vec<f64> = lab.iter().map(|v| hue(v[1], v[2])).collect();
         s.mean_chroma = mean(c.iter().copied(), n);
         s.chroma_p95 = pct(c.clone(), 95.0);
         s.neutral_frac = share(n, |i| c[i] < 0.02);
         let mut z = [[0.0; 3]; 3];
         for (v, t) in lab.iter().zip(&y) {
-            for (z, m) in z.iter_mut().zip(zones((t / (0.18 * s.median.exp2())).log2())) { z[0] += v[1] * m; z[1] += v[2] * m; z[2] += m }
+            for (z, m) in z.iter_mut().zip(zones((t / (0.18 * s.median.qexp2())).qlog2())) { z[0] += v[1] * m; z[1] += v[2] * m; z[2] += m }
         }
         s.zone_ab = z.map(|z| (z[0] / z[2].max(1e-9), z[1] / z[2].max(1e-9)));
 
@@ -119,7 +120,7 @@ impl Stats {
         let sky: Vec<bool> = (0..n).map(|i| {
             if i / w >= (0.55 * h as f64).ceil() as usize { return false }
             let (gy, gx) = (step(i, i / w, h, w), step(i, i % w, w, 1));
-            (SKY.contains(&hu[i]) && c[i] > 0.02) || (c[i] < 0.03 && y[i] > y80 && gy.abs() < 0.05) || (y[i] > y75 && gy.hypot(gx) < 0.06)
+            (SKY.contains(&hu[i]) && c[i] > 0.02) || (c[i] < 0.03 && y[i] > y80 && gy.abs() < 0.05) || (y[i] > y75 && gy.qhypot(gx) < 0.06)
         }).collect();
         let lit: Vec<usize> = (0..n).filter(|&i| st[i] > s.median + 1.5 && c[i] > 0.05 && !sky[i]).collect();
         s.light_frac = lit.len() as f64 / n as f64;
@@ -127,7 +128,7 @@ impl Stats {
             let l = histogram(lit.iter().map(|&i| (hu[i], c[i])));
             let t = l.iter().sum::<f64>().max(1e-9);
             s.light_hue_hist = l.iter().map(|v| v / t).collect();
-            s.light_variety = (-s.light_hue_hist.chunks(3).map(|v| v.iter().sum::<f64>()).filter(|v| *v > 0.0).map(|v| v * v.ln()).sum::<f64>()).exp();
+            s.light_variety = (-s.light_hue_hist.chunks(3).map(|v| v.iter().sum::<f64>()).filter(|v| *v > 0.0).map(|v| v * v.qln()).sum::<f64>()).qexp();
         }
 
         // colour energy; noise in near-greys does not count
@@ -137,8 +138,8 @@ impl Stats {
         if total > 1e-6 * n as f64 {
             s.hue_hist = histogram(hu.iter().copied().zip(g.iter().copied())).iter().map(|v| v / total).collect();
             let arc = |a: std::ops::Range<f64>| hu.iter().zip(&g).filter(|(h, _)| a.contains(h)).map(|(_, g)| g).sum::<f64>() / total;
-            let (cx, sx) = hu.iter().zip(&g).fold((0.0, 0.0), |(a, b), (h, g)| { let (s, c) = h.to_radians().sin_cos(); (a + g * c, b + g * s) });
-            s.hue_conc = (cx / total).hypot(sx / total);
+            let (cx, sx) = hu.iter().zip(&g).fold((0.0, 0.0), |(a, b), (h, g)| { let (s, c) = cf_core::fast::wide::sin_cos_deg(*h); (a + g * c, b + g * s) });
+            s.hue_conc = (cx / total).qhypot(sx / total);
             (s.warm_frac, s.cool_frac) = (arc(20.0..110.0), arc(190.0..280.0));
         }
         let (mut m, mut k) = ([0.0; 3], 0);
@@ -153,7 +154,7 @@ impl Stats {
         let ground: Vec<f64> = (0..n).filter(|&i| !sky[i]).map(|i| y[i]).collect();
         if ground.len() > 50 {
             let top = pct(ground, 75.0);
-            let (b, a) = SKIN.to_radians().sin_cos();
+            let (b, a) = cf_core::fast::wide::sin_cos_deg(SKIN);
             let v: Vec<f64> = (0..n).filter(|&i| !sky[i] && y[i] > top).map(|i| lab[i][1] * a + lab[i][2] * b).collect();
             if !v.is_empty() { s.subject_warmth = mean(v.iter().copied(), v.len()) }
         }
@@ -163,7 +164,7 @@ impl Stats {
 
 /// Turns a palette template to where it best fits the photo's colour. Returns its first hue and the fit, 1 = all colour on the palette.
 pub fn palette_fit(hist: &[f64], offsets: &[f64], (lo, hi): (f64, f64)) -> (f64, f64) {
-    let span = if (hi - lo).abs() >= 360.0 { 358.0 } else { (hi - lo).rem_euclid(360.0) };
+    let span = if (hi - lo).abs() >= 360.0 { 358.0 } else { (hi - lo).turn() };
     if hist.iter().sum::<f64>() <= 0.0 { return (wrap(lo + span / 2.0), 0.5) }
     let mut best = (f64::INFINITY, 0.0);
     for k in 0..=((span + 1e-9) / 2.0) as usize {
@@ -201,21 +202,21 @@ impl Check {
         let mut k = Check { crushed: count(graded, dark) - count(neutral, dark), clipped: count(graded, white) - count(neutral, white), ..Default::default() };
         let y: Vec<f64> = a.iter().map(|v| v[0].max(1e-4).powi(3)).collect();
         let mid = median(&y).max(1e-6);
-        let skin: Vec<f64> = a.iter().zip(&y).map(|(v, y)| skin_not_light(*v, (y / mid).log2())).collect();
+        let skin: Vec<f64> = a.iter().zip(&y).map(|(v, y)| skin_not_light(*v, (y / mid).qlog2())).collect();
         let w: f64 = skin.iter().sum();
         k.skin_frac = w / n as f64;
         if k.skin_frac > 0.01 {
             let sum = |v: &[V3]| {
-                let t = v.iter().zip(&skin).fold([0.0; 3], |t, (v, s)| [t[0] + v[1] * s, t[1] + v[2] * s, t[2] + v[1].hypot(v[2]) / v[0].max(0.05) * s]);
-                (t[1].atan2(t[0]).to_degrees(), t[2] / w)
+                let t = v.iter().zip(&skin).fold([0.0; 3], |t, (v, s)| [t[0] + v[1] * s, t[1] + v[2] * s, t[2] + v[1].qhypot(v[2]) / v[0].max(0.05) * s]);
+                (cf_core::fast::wide::atan2_deg(t[1], t[0]), t[2] / w)
             };
             let ((ha, ca), (hb, cb)) = (sum(&a), sum(&b));
             k.skin_hue_shift = turn(hb, ha).abs();
             k.skin_hue = k.skin_hue_shift > 12.0;
             k.skin_chroma = !(0.6..=1.5).contains(&(cb / ca.max(1e-6)));
         }
-        k.garish = pct(b.iter().map(|v| v[1].hypot(v[2])).collect(), 99.0) > 0.30;
-        let d: Vec<f64> = a.iter().zip(&b).filter(|(a, _)| a[1].hypot(a[2]) < 0.025).map(|(a, b)| b[1] - a[1]).collect();
+        k.garish = pct(b.iter().map(|v| v[1].qhypot(v[2])).collect(), 99.0) > 0.30;
+        let d: Vec<f64> = a.iter().zip(&b).filter(|(a, _)| a[1].qhypot(a[2]) < 0.025).map(|(a, b)| b[1] - a[1]).collect();
         if d.len() >= 50 { k.gm_drift = mean(d.iter().copied(), d.len()) }
         k
     }

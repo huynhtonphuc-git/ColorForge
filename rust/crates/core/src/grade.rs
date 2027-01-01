@@ -1,4 +1,5 @@
 //! The grading controls of NegaForge and ReversalForge.
+use crate::fast::Fast;
 use crate::color::V3;
 use serde_json::Value;
 
@@ -29,7 +30,7 @@ impl Grade {
     /// Log exposures h about the log exposure `aim` of mid grey.
     pub fn apply(&self, mut h: V3, aim: V3) -> V3 {
         let x = (0..3).map(|k| h[k] - aim[k]).sum::<f64>() / 3.0;
-        let w = ZONE_AT.map(|c| (-0.5 * ((x - c) / 0.30).powi(2)).exp());
+        let w = ZONE_AT.map(|c| (-0.5 * ((x - c) / 0.30).powi(2)).qexp());
         h[0] -= 0.15 * self.temp / 100.0;
         h[2] += 0.15 * self.temp / 100.0;
         h[1] += 0.15 * self.tint / 100.0;

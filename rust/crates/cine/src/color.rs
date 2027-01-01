@@ -1,4 +1,5 @@
 //! Colour maths of the CineForge engine: Oklab from scene-linear BT.2020, and the sRGB gamut clip that holds hue.
+use cf_core::fast::Fast;
 use cf_core::color::{apply, inv, mul, rgb_to_xyz, M3, V3};
 use std::sync::LazyLock;
 
@@ -26,7 +27,7 @@ pub static K: LazyLock<Space> = LazyLock::new(|| {
 });
 
 fn lab(m: &M3, v: V3) -> V3 {
-    apply(&M2, apply(m, v).map(f64::cbrt))
+    apply(&M2, apply(m, v).map(Fast::qcbrt))
 }
 
 fn rgb(m: &M3, v: V3) -> V3 {
@@ -45,18 +46,18 @@ pub fn luma(v: V3) -> f64 {
 }
 
 pub fn hue(a: f64, b: f64) -> f64 {
-    wrap(b.atan2(a).to_degrees())
+    wrap(cf_core::fast::wide::atan2_deg(b, a))
 }
 
 /// Into 0..360.
 pub fn wrap(h: f64) -> f64 {
-    let h = h.rem_euclid(360.0);
+    let h = h.turn();
     if h == 360.0 { 0.0 } else { h }
 }
 
 /// Signed degrees from hue h to hue a, -180..180.
 pub fn turn(a: f64, h: f64) -> f64 {
-    (a - h + 180.0).rem_euclid(360.0) - 180.0
+    (a - h + 180.0).turn() - 180.0
 }
 
 pub fn smooth(x: f64, a: f64, b: f64) -> f64 {
@@ -65,11 +66,11 @@ pub fn smooth(x: f64, a: f64, b: f64) -> f64 {
 }
 
 pub fn eotf(v: f64) -> f64 {
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).qpow(2.4) }
 }
 
 pub fn oetf(v: f64) -> f64 {
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.qpow(1.0 / 2.4) - 0.055 }
 }
 
 const TOL: f64 = 1e-6;
@@ -80,7 +81,7 @@ pub fn fit_srgb(v: V3) -> V3 {
     let inside = |v: &V3| v.iter().all(|&c| (-TOL..=1.0 + TOL).contains(&c));
     if inside(&v) { return v.map(|c| c.clamp(0.0, 1.0)) }
     let [l, a, b] = srgb_lab(v);
-    let (l1, c1) = (l.clamp(0.0, 1.0), a.hypot(b));
+    let (l1, c1) = (l.clamp(0.0, 1.0), a.qhypot(b));
     if c1 < 1e-12 { return [l1.powi(3); 3] }
     let (a, b) = (a / c1, b / c1);
     let (m, n) = (&K.m2i, &K.m1i);
@@ -88,7 +89,7 @@ pub fn fit_srgb(v: V3) -> V3 {
     // the cusp: the most colourful point of this hue
     let s = max_saturation(a, b, k);
     let top = apply(n, k.map(|k| (1.0 + s * k).powi(3)));
-    let lc = (1.0 / top[0].max(top[1]).max(top[2]).max(1e-12)).cbrt();
+    let lc = (1.0 / top[0].max(top[1]).max(top[2]).max(1e-12)).qcbrt();
     let cc = lc * s;
     let d = l1 - lc;
     let g = 2.0 * if d > 0.0 { 1.0 - lc } else { lc };

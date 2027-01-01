@@ -1,4 +1,5 @@
 //! Look 1: five or six ways to grade this photo are solved on a small copy, measured and scored, and the best safe one is solved fully.
+use cf_core::fast::Fast;
 use crate::color::*;
 use crate::film::{Library, Models};
 use crate::grade::*;
@@ -33,10 +34,10 @@ fn mean(v: impl Iterator<Item = (f64, f64)>) -> f64 {
 fn hue_spread(lab: &[V3]) -> f64 {
     let (mut a, mut b, mut c, mut n) = (0.0, 0.0, 0.0, 0);
     for v in lab {
-        let k = v[1].hypot(v[2]);
+        let k = v[1].qhypot(v[2]);
         if k > 0.02 { a += v[1]; b += v[2]; c += k; n += 1 }
     }
-    if n < 50 { 0.0 } else { 1.0 - a.hypot(b) / c.max(1e-9) }
+    if n < 50 { 0.0 } else { 1.0 - a.qhypot(b) / c.max(1e-9) }
 }
 
 impl State {
@@ -44,9 +45,9 @@ impl State {
         let lab = coded_lab(x);
         let y: Vec<f64> = lab.iter().map(|v| v[0].max(1e-4).powi(3)).collect();
         let mid = median(&y).max(1e-6);
-        let st: Vec<f64> = y.iter().map(|y| (y / 0.18).log2().clamp(-10.0, 8.0)).collect();
-        let c: Vec<f64> = lab.iter().map(|v| v[1].hypot(v[2])).collect();
-        let z: Vec<[f64; 3]> = y.iter().map(|y| zones((y / mid).log2())).collect();
+        let st: Vec<f64> = y.iter().map(|y| (y / 0.18).qlog2().clamp(-10.0, 8.0)).collect();
+        let c: Vec<f64> = lab.iter().map(|v| v[1].qhypot(v[2])).collect();
+        let z: Vec<[f64; 3]> = y.iter().map(|y| zones((y / mid).qlog2())).collect();
         let zone = |k: usize, f: &dyn Fn(usize) -> f64| mean((0..c.len()).map(|i| (f(i), z[i][k])));
         let c_sh = zone(0, &|i| c[i]);
         let deep: Vec<f64> = lab.iter().zip(&c).filter(|(v, _)| v[0] < 0.30).map(|(_, c)| *c).collect();
@@ -55,12 +56,12 @@ impl State {
             let top = s.iter().copied().fold(1e-9, f64::max);
             s.iter().map(|v| ((v / top - 0.35) / 0.65).clamp(0.0, 1.0)).collect()
         }, |s| s.to_vec());
-        let (b, a) = SKIN.to_radians().sin_cos();
+        let (b, a) = cf_core::fast::wide::sin_cos_deg(SKIN);
         let sides = |f: &dyn Fn(usize) -> f64| (mean((0..c.len()).map(|i| (f(i), subject[i]))), mean((0..c.len()).map(|i| (f(i), 1.0 - subject[i]))));
         let (warm, light, colour) = (sides(&|i| lab[i][1] * a + lab[i][2] * b), sides(&|i| lab[i][0]), sides(&|i| c[i]));
         State {
             c_sh, c_mid: zone(1, &|i| c[i]), c_deep: if deep.len() >= 30 { deep.iter().sum::<f64>() / deep.len() as f64 } else { c_sh }, c95: pct(c.clone(), 95.0), spread: pct(st.clone(), 95.0) - pct(st, 5.0), hue_disp: hue_spread(&lab),
-            split: (zone(2, &|i| lab[i][1]) - zone(0, &|i| lab[i][1])).hypot(zone(2, &|i| lab[i][2]) - zone(0, &|i| lab[i][2])), warm: warm.0 - warm.1, light: light.0 - light.1, colour: colour.0 / colour.1.max(0.01), subject,
+            split: (zone(2, &|i| lab[i][1]) - zone(0, &|i| lab[i][1])).qhypot(zone(2, &|i| lab[i][2]) - zone(0, &|i| lab[i][2])), warm: warm.0 - warm.1, light: light.0 - light.1, colour: colour.0 / colour.1.max(0.01), subject,
         }
     }
 }
@@ -89,8 +90,8 @@ fn film_split(y: &Spec, v: Option<&[f32]>, lib: Option<&Library>) -> Option<Spec
     let r = lib?.similar_roles(v?, y.tonal())?;
     let d = |i: usize| (r[i].0 - r[1].0, r[i].1 - r[1].1);
     let (sh, hi) = (d(0), d(2));
-    if (hi.0 - sh.0).hypot(hi.1 - sh.1) < 0.012 { return None }
-    let wash = |(a, b): (f64, f64)| (hue(a, b), round((a.hypot(b) * 0.55).min(0.024), 4));
+    if (hi.0 - sh.0).qhypot(hi.1 - sh.1) < 0.012 { return None }
+    let wash = |(a, b): (f64, f64)| (hue(a, b), round((a.qhypot(b) * 0.55).min(0.024), 4));
     Some(Spec { tint_shadows: wash(sh), tint_mids: (0.0, 0.0), tint_highlights: wash(hi), split: 0.0, skin_protect: y.skin_protect.max(0.65), sat_shadows: y.sat_shadows.max(0.30), ..free(y) })
 }
 

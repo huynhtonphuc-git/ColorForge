@@ -1,4 +1,5 @@
 //! Camera densities to one exposure per film layer, the meter, and the tone curve.
+use cf_core::fast::Fast;
 use crate::film::{round, Inverter};
 use crate::roll::{Grey, Kind};
 use cf_core::ops::{gaussian, percentile, resize_area, Border};
@@ -102,7 +103,7 @@ impl Tri {
     /// Separated densities to exposure, in place.
     pub fn expose(&self, mut e: Img) -> Img {
         let k = std::f32::consts::LN_10 / self.gamma as f32;
-        e.d.par_iter_mut().for_each(|v| *v = (v.min(4.0) * k).exp() - 1.0);
+        e.d.par_iter_mut().for_each(|v| *v = (v.min(4.0) * k).qexp() - 1.0);
         e
     }
 }
@@ -135,7 +136,7 @@ pub fn quality(d: &Img) -> Quality {
     });
     let leak = round(leak[0].max(leak[1]), 3);
     let has_leak = leak > 0.30 && m < 0.18;
-    let q = ((m - 0.04) / 0.22).clamp(0.0, 1.0) * (0.4 + 0.6 * ((room - 0.12) / 0.40).clamp(0.0, 1.0)) * if has_leak { (-2.5 * (leak - 0.18).max(0.0)).exp() } else { 1.0 };
+    let q = ((m - 0.04) / 0.22).clamp(0.0, 1.0) * (0.4 + 0.6 * ((room - 0.12) / 0.40).clamp(0.0, 1.0)) * if has_leak { (-2.5 * (leak - 0.18).max(0.0)).qexp() } else { 1.0 };
     Quality { median_g: round(m, 4), p05_g: round(a, 4), p95_g: round(b, 4), headroom: round(room, 4), leak_score: leak, quality: round(q.clamp(0.0, 1.0), 3), is_thin: m < 0.14 || room < 0.28, has_leak, recoverable: room >= 0.12 && b >= 0.21 && m >= 0.05 }
 }
 
@@ -161,14 +162,14 @@ pub(crate) fn inside(n: usize, k: usize) -> (usize, usize) {
 pub fn meter(h: &Img) -> Meter {
     let l = gaussian(&Img { h: h.h, w: h.w, c: 1, d: h.d.par_chunks_exact(3).map(|p| lum(&[p[0].max(0.0), p[1].max(0.0), p[2].max(0.0)])).collect() }, 1.5, Border::Reflect101);
     let c = if h.h > 40 && h.w > 40 { let ((a, b), (x, y)) = (inside(h.h, 20), inside(h.w, 20)); l.crop(a, x, b - a, y - x) } else { l }.d;
-    let lc: Vec<f32> = c.iter().map(|v| v.max(1e-3).log10()).collect();
+    let lc: Vec<f32> = c.iter().map(|v| v.max(1e-3).qlog10()).collect();
     let med = percentile(&lc, 50.0);
-    let md = 10f64.powf(0.5 * med + 0.5 * lc.iter().map(|&v| v as f64).sum::<f64>() / lc.len() as f64);
+    let md = cf_core::fast::wide::exp10(0.5 * med + 0.5 * lc.iter().map(|&v| v as f64).sum::<f64>() / lc.len() as f64);
     let hi = percentile(&c, 99.3).max(1e-4);
     let (p05, p95, bp) = (percentile(&c, 5.0), percentile(&c, 95.0), percentile(&c, BLACK_PCT));
     let mut m = Meter { ev: (MID / md.max(1e-4)).max(1.5 / hi).min(2.2 / hi), black: 0.0, contrast: CONTRAST };
     m.black = (bp * m.ev).min(BLACK_MAX);
-    let range = (p95.max(1e-4) / p05.max(1e-4)).log10();
+    let range = (p95.max(1e-4) / p05.max(1e-4)).qlog10();
     let mist = ((0.78 - range) / 0.35).clamp(0.0, 1.0) * ((bp * m.ev - 0.025) / 0.08).clamp(0.0, 1.0);
     if mist > 0.0 {
         m.black = (1.0 - mist) * m.black + mist * m.black.max((bp * m.ev * 0.72).min(0.14));
@@ -185,9 +186,9 @@ pub fn meter(h: &Img) -> Meter {
 /// Scene exposure to a print: an S curve, partly on luminance and partly on each colour.
 pub fn render(h: &Img, m: &Meter) -> Img {
     let p = (m.contrast / (1.0 - MID)) as f32;
-    let s = ((1.0 / MID - 1.0) * MID.powf(m.contrast / (1.0 - MID))) as f32;
+    let s = ((1.0 / MID - 1.0) * MID.qpow(m.contrast / (1.0 - MID))) as f32;
     let (ev, black) = (m.ev as f32, m.black as f32);
-    let tone = |x: f32| { let t = x.max(0.0).powf(p); t / (t + s) };
+    let tone = |x: f32| { let t = x.max(0.0).qpow(p); t / (t + s) };
     let mut o = h.clone();
     o.each_px(|q| {
         let x: [f32; 3] = std::array::from_fn(|c| ((q[c] * ev - black) / (1.0 - black)).max(0.0));

@@ -33,19 +33,19 @@ fn check(id: &str) {
     cf_core::color::matrix(&mut raw, &m);
     raw.each_px(|p| p.iter_mut().for_each(|v| *v = v.max(0.0)));
     let s = Settings { cct, duv, native_white: g.num("beta") == Some(0.0), native_stops: g.meta["stops"] == "film_native_stops", density_ev: 0.4, dye_sep: 1.0, grain: false, halation: true, pitch: 36000.0 / 4080.0 };
-    let h = expose(&d, &film, &raw, &s);
+    let h = expose(&d, &film, raw.clone(), &s);
     // exposures span 16 stops, so they are compared as logs
     let log = |i: &Img| i.map(|v| v.max(1e-9).log10());
     let same = |n: &str, a: &Img, lim: f32| { let b = log(&g.img(n).unwrap()); let e = log(a).d.iter().zip(&b.d).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max); println!("{id:20} {n:12} log max {e:.2e}"); assert!(e < lim, "{n}") };
     same("lift", &h, 5e-4);
     same("halation", &halate(h, s.pitch), 1e-3);
-    test("plain", &develop(&d, &film, &raw, &Settings { dye_sep: 0.0, halation: false, ..s.clone() }), 2e-4, 2e-3);
-    test("nograin", &develop(&d, &film, &raw, &s), 2e-4, 4e-3);
-    test("sep", &develop(&d, &film, &raw, &Settings { dye_sep: 1.5, ..s.clone() }), 2e-4, 4e-3);
-    test("grain", &develop(&d, &film, &raw, &Settings { grain: true, ..s.clone() }), 3e-4, 1e-2);
+    test("plain", &develop(&d, &film, raw.clone(), &Settings { dye_sep: 0.0, halation: false, ..s.clone() }), 2e-4, 2e-3);
+    test("nograin", &develop(&d, &film, raw.clone(), &s), 2e-4, 4e-3);
+    test("sep", &develop(&d, &film, raw.clone(), &Settings { dye_sep: 1.5, ..s.clone() }), 2e-4, 4e-3);
+    test("grain", &develop(&d, &film, raw.clone(), &Settings { grain: true, ..s.clone() }), 3e-4, 1e-2);
     let dye = g.img("nograin").unwrap();
     test("lighttable", &light_table(&d, &film, &dye), 1e-5, 2e-4);
-    let mut lh = ToPaper::new(&film, &pr, &dye).apply(&dye);
+    let mut lh = { let t = ToPaper::new(&film, &pr, &dye); dye.map3(|p| t.at(p)) };
     let v = veil(&lh);
     add_veil(&mut lh, &v);
     // the printing tables approximate the exact sums, as in Python's own app
@@ -55,7 +55,7 @@ fn check(id: &str) {
         let mut exact = lh.clone();
         exact.each_px(|p| { let q = paper(&pr, std::array::from_fn(|k| p[k] as f64 + off[k]), &grade); p.copy_from_slice(&q.map(|v| v as f32)) });
         test(n, &exact, 1e-5, 2e-4);
-        let (t, c) = (print(&lh, &to_print(&pr, &grade, &lh, off), off), exact.map(|v| v.clamp(0.0, 1.0)));
+        let (t, c) = (lh.map3(printed(&to_print(&pr, &grade, &lh, off), off)), exact.map(|v| v.clamp(0.0, 1.0)));
         let e = t.d.iter().zip(&c.d).map(|(a, b)| (a - b).abs() as f64).sum::<f64>() / t.d.len() as f64;
         println!("{id:20} {n:12} table error mean {e:.2e}");
         assert!(e < 2e-3, "{n} table");

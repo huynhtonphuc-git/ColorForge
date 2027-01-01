@@ -1,5 +1,6 @@
 //! Phone DNG with a 2x2 Bayer mosaic in lossless-JPEG tiles: own decoder, gain maps, noise profile and the DNG colour maths.
 //! Vendor look tables and tone curves are ignored on purpose.
+use cf_core::fast::Fast;
 use crate::tiff::{Ifd, Tags, Tiff};
 use crate::{demosaic, lj92, neutral_clip, stats, Options, Scene};
 use cf_core::color::{self, bradford, diag, inv, mul, D50, D65, M3, V3, XYZ_TO_BT2020};
@@ -122,7 +123,7 @@ fn apply_gain(img: &mut Img, m: &GainMap) {
 fn lens_opcodes(mut img: Img, ops: &[Op]) -> (Img, Value) {
     let ident = |c: &[f64]| (c[0] - 1.0).abs() < 1e-9 && c[1..].iter().all(|&v| v == 0.0);
     let (w1, h1) = ((img.w - 1) as f64, (img.h - 1) as f64);
-    let centre = |c: &[f64; 2]| { let (x, y) = (c[0] * w1, c[1] * h1); (x, y, x.max(w1 - x).hypot(y.max(h1 - y))) };
+    let centre = |c: &[f64; 2]| { let (x, y) = (c[0] * w1, c[1] * h1); (x, y, x.max(w1 - x).qhypot(y.max(h1 - y))) };
     let (mut vig, mut geo) = (false, false);
     for o in ops {
         if let Op::Vignette(k, c) = o {
@@ -144,16 +145,15 @@ fn lens_opcodes(mut img: Img, ops: &[Op]) -> (Img, Value) {
         if let Op::Warp(k, c) = o {
             if k.len() >= 6 && !k.chunks_exact(6).all(ident) {
                 let (cx, cy, m) = centre(c);
-                for p in 0..3 {
-                    let k = &k[6 * p.min(k.len() / 6 - 1)..][..6];
-                    let q = remap_lanczos4(&img.plane(p), |y, x| {
-                        let (dx, dy) = ((x as f64 - cx) / m, (y as f64 - cy) / m);
-                        let r2 = dx * dx + dy * dy;
+                img = remap_lanczos4(&img, |y, x| {
+                    let (dx, dy) = ((x as f64 - cx) / m, (y as f64 - cy) / m);
+                    let r2 = dx * dx + dy * dy;
+                    std::array::from_fn::<_, 3, _>(|p| {
+                        let k = &k[6 * p.min(k.len() / 6 - 1)..][..6];
                         let f = k[0] + r2 * (k[1] + r2 * (k[2] + r2 * k[3]));
-                        ((cx + m * (f * dx + k[4] * 2.0 * dx * dy + k[5] * (r2 + 2.0 * dx * dx))) as f32, (cy + m * (f * dy + k[5] * 2.0 * dx * dy + k[4] * (r2 + 2.0 * dy * dy))) as f32)
-                    });
-                    img.set_plane(p, &q);
-                }
+                        [cx + m * (f * dx + k[4] * 2.0 * dx * dy + k[5] * (r2 + 2.0 * dx * dx)), cy + m * (f * dy + k[5] * 2.0 * dx * dy + k[4] * (r2 + 2.0 * dy * dy))]
+                    })
+                });
                 geo = true;
             }
         }
@@ -237,7 +237,11 @@ pub fn load(f: &Dng, opt: &Options) -> Result<Scene, String> {
             apply_gain(&mut lin, &m);
         }
     }
-    let mut img = demosaic::bayer(&lin, pattern);
+    let wb = t.nums(50728).filter(|n| n.len() == 3 && n.iter().all(|v| *v > 0.0)).map_or([1.0; 3], |n| {
+        let top = n.iter().copied().fold(0.0, f64::max);
+        [n[0], n[1], n[2]].map(|v| (top / v) as f32)
+    });
+    let mut img = demosaic::bayer(&lin, pattern, wb);
     drop(lin);
     let mut lens = json!({"applied": false, "reason": "switched off"});
     if opt.lens {
@@ -254,12 +258,12 @@ pub fn load(f: &Dng, opt: &Options) -> Result<Scene, String> {
     let mut img = img.rot90(turns(t.num(274).unwrap_or(1.0)));
     let be = t.num(50730).unwrap_or(0.0);
     if be != 0.0 {
-        let g = 2f64.powf(be) as f32;
+        let g = cf_core::fast::wide::exp2(be) as f32;
         img.d.par_iter_mut().for_each(|v| *v *= g);
     }
     let e = |id: u16| f.exif.num(id).or(t.num(id));
     let report = json!({"make": make, "model": t.text(272), "software": t.text(305), "source_class": "raw-own", "colour": col, "denoise": dn, "lens_correction": lens, "stats": st,
         "capture": {"exposure_s": e(33434), "fnumber": e(33437), "iso": e(34855), "focal_mm": e(37386)},
-        "raw": {"kind": "mosaic CFA", "bits": (white + 1.0).log2().ceil(), "white": white, "black": black.iter().sum::<f64>() / 4.0, "baseline_exposure": be}});
+        "raw": {"kind": "mosaic CFA", "bits": (white + 1.0).qlog2().ceil(), "white": white, "black": black.iter().sum::<f64>() / 4.0, "baseline_exposure": be}});
     Ok(Scene { img, report })
 }

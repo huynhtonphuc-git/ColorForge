@@ -1,4 +1,5 @@
 //! What a roll tells about itself: the kind of film, where its greys lie at every density, and which film it is.
+use cf_core::fast::Fast;
 use crate::film::{self, round, Data, FilmId, FALLBACK};
 use cf_core::color::V3;
 use cf_core::ops;
@@ -180,7 +181,7 @@ fn roll_d_min(frames: &[Img]) -> V3 {
 
 /// A frame's densities moved from its own base reading to the roll's.
 pub fn reanchor(d: &mut Img, from: V3, to: V3) {
-    let k: [f32; 3] = std::array::from_fn(|c| ((to[c] as f32).max(1e-6) / (from[c] as f32).max(1e-6)).log10());
+    let k: [f32; 3] = std::array::from_fn(|c| ((to[c] as f32).max(1e-6) / (from[c] as f32).max(1e-6)).qlog10());
     add(d, k);
 }
 
@@ -227,7 +228,7 @@ pub fn analyse(data: &Data, small: Vec<Small>, model: &str, light: V3) -> Result
     }
     let mut clear = [0.0; 3];
     if kind == Kind::Slide {
-        let off = base.map(|v| -v.max(1e-6).log10() as f32);
+        let off = base.map(|v| -v.max(1e-6).qlog10() as f32);
         frames.par_iter_mut().for_each(|d| add(d, off));
         let all: Vec<[f32; 3]> = frames.iter().flat_map(|d| pixels(d, 3)).collect();
         clear = std::array::from_fn(|c| ops::percentile(&col(&all, c), 0.1));
@@ -252,7 +253,7 @@ pub fn analyse(data: &Data, small: Vec<Small>, model: &str, light: V3) -> Result
 }
 
 fn light_of(g: f64, gamma: f64) -> f64 {
-    10f64.powf(g / gamma) - 1.0
+    cf_core::fast::wide::exp10(g / gamma) - 1.0
 }
 
 /// A grey curve through the pooled band points.
@@ -263,16 +264,16 @@ fn fit_line(r: &Roll, gamma: f64) -> Grey {
     let top = g.iter().copied().fold(0.5, f64::max);
     for i in 0..5 { let v = top + i as f64 * 0.15; g.push(v); rb.push(n2.map(|n| n * v)) }
     let h: Vec<f64> = g.iter().map(|&g| light_of(g, gamma)).collect();
-    let err = |p: [f64; 2], k: usize| h.iter().zip(&rb).map(|(h, r)| p[0].exp() * (1.0 + p[1].exp() * h).log10() - r[k]).collect::<Vec<_>>();
-    let fit = [0, 1].map(|k| fit2(|p| err(p, k), [(gamma * n2[k]).max(0.05).ln(), 0.0], [-30.0; 2], [30.0; 2], Some(0.02)));
+    let err = |p: [f64; 2], k: usize| h.iter().zip(&rb).map(|(h, r)| p[0].qexp() * (1.0 + p[1].qexp() * h).qlog10() - r[k]).collect::<Vec<_>>();
+    let fit = [0, 1].map(|k| fit2(|p| err(p, k), [(gamma * n2[k]).max(0.05).qln(), 0.0], [-30.0; 2], [30.0; 2], Some(0.02)));
     let all: Vec<f64> = [0, 1].iter().flat_map(|&k| err(fit[k], k)).collect();
     let rms = (all.iter().map(|v| v * v).sum::<f64>() / all.len() as f64).sqrt();
-    Grey { gamma: [fit[0][0].exp(), gamma, fit[1][0].exp()], speed: [fit[0][1].exp(), 1.0, fit[1][1].exp()], rms, confidence: round((-0.5 * (rms / 0.045).powi(2)).exp(), 3), ..Default::default() }
+    Grey { gamma: [fit[0][0].qexp(), gamma, fit[1][0].qexp()], speed: [fit[0][1].qexp(), 1.0, fit[1][1].qexp()], rms, confidence: round((-0.5 * (rms / 0.045).powi(2)).qexp(), 3), ..Default::default() }
 }
 
 /// The film's own grey curve and each frame's light, told apart: the light moves along the line of daylight and lamps, the curve is shared.
 fn fit_joint(r: &Roll, gamma: f64) -> Grey {
-    let len = r.axis[0].hypot(r.axis[1]).max(1e-8);
+    let len = r.axis[0].qhypot(r.axis[1]).max(1e-8);
     let axis = r.axis.map(|v| v / len);
     let across = [-axis[1], axis[0]];
     let n2 = [r.sun[0], r.sun[2]];
@@ -283,7 +284,7 @@ fn fit_joint(r: &Roll, gamma: f64) -> Grey {
     let mut shift = vec![[0f64; 2]; b.len()];
     let mut out = n2.map(|n| [gamma * n, 1.0]);
     let (mut rb, mut w) = (vec![], vec![]);
-    let curve = |o: [f64; 2], h: f64| o[0] * (1.0 + o[1] * h).log10();
+    let curve = |o: [f64; 2], h: f64| o[0] * (1.0 + o[1] * h).qlog10();
     for _ in 0..3 {
         (rb, w) = (vec![], vec![]);
         for (p, s) in b.iter().zip(&shift) {
@@ -300,7 +301,7 @@ fn fit_joint(r: &Roll, gamma: f64) -> Grey {
         let pull = 0.75 * (all_g.len() as f64 / 25.0).max(0.5);
         let pts: Vec<(f64, [f64; 2], f64)> = all_g.iter().zip(&rb).zip(&w).map(|((g, r), w)| (light_of(*g, gamma).max(0.0), *r, w.sqrt())).chain(anchors.iter().map(|&g| (light_of(g, gamma), n2.map(|n| n * g), pull.sqrt()))).collect();
         for k in 0..2 {
-            let p = fit2(|p| { let o = p.map(f64::exp); pts.iter().map(|(h, r, w)| w * (curve(o, *h) - r[k])).collect() }, out[k].map(|v| v.max(0.05).ln()), [0.10f64.ln(), 0.15f64.ln()], [1.8f64.ln(), 6f64.ln()], Some(0.025));
+            let p = fit2(|p| { let o = p.map(f64::exp); pts.iter().map(|(h, r, w)| w * (curve(o, *h) - r[k])).collect() }, out[k].map(|v| v.max(0.05).qln()), [0.10f64.qln(), 0.15f64.qln()], [1.8f64.qln(), 6f64.qln()], Some(0.025));
             out[k] = p.map(f64::exp);
         }
         let raw: Vec<[f64; 2]> = b.iter().map(|p| {
@@ -323,7 +324,7 @@ fn fit_joint(r: &Roll, gamma: f64) -> Grey {
     let spread = (along.iter().map(|v| (v - m).powi(2)).sum::<f64>() / along.len() as f64).sqrt();
     let cover = ((seen.len() as f64 - 2.0) / 8.0).clamp(0.1, 1.0);
     let many = (b.len() as f64 / 10.0).clamp(0.2, 1.0);
-    let mut o = Grey { gamma: [out[0][0], gamma, out[1][0]], speed: [out[0][1], 1.0, out[1][1]], rms, confidence: round((-0.5 * (rms / 0.045).powi(2)).exp() * (0.4 + 0.6 * cover) * (0.5 + 0.5 * many), 3), coverage: seen.len(), light_spread: round(spread, 4), ..Default::default() };
+    let mut o = Grey { gamma: [out[0][0], gamma, out[1][0]], speed: [out[0][1], 1.0, out[1][1]], rms, confidence: round((-0.5 * (rms / 0.045).powi(2)).qexp() * (0.4 + 0.6 * cover) * (0.5 + 0.5 * many), 3), coverage: seen.len(), light_spread: round(spread, 4), ..Default::default() };
 
     // a curve with a kink, as cinema film in the wrong process has, needs more than two numbers: a monotone spline through the bands
     let mut k: Vec<V3> = vec![[0.0; 3]];
@@ -373,6 +374,6 @@ impl Grey {
             let (r, b) = (Pchip::new(x, r), Pchip::new(x, b));
             return g.iter().map(|&g| [r.at(g).max(0.0), g, b.at(g).max(0.0)]).collect();
         }
-        g.iter().map(|&g| { let h = light_of(g, self.gamma[1]).max(0.0); std::array::from_fn(|c| self.gamma[c] * (1.0 + self.speed[c] * h).log10()) }).collect()
+        g.iter().map(|&g| { let h = light_of(g, self.gamma[1]).max(0.0); std::array::from_fn(|c| self.gamma[c] * (1.0 + self.speed[c] * h).qlog10()) }).collect()
     }
 }

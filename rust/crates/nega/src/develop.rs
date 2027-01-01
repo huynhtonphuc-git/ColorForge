@@ -1,9 +1,10 @@
 //! Scene to developed negative: spectral exposure, halation, film curves, interlayer inhibition, grain.
+use cf_core::fast::Fast;
 use crate::film::{Data, Film, Interlayer, WAVES};
 use crate::light::spectrum;
 use cf_core::color::{apply, inv, M3, V3};
 use cf_core::grain::{aperture_variance, cloud_field, APERTURE_UM, CLUMP_CORR, CLUMP_UM, CLUMP_WEIGHT};
-use cf_core::ops::{broad_gaussian, gaussian, interp_many, Border};
+use cf_core::ops::{broad_gaussian, gaussian, gaussian_kernel, interp_many, sep_filter_to, Border};
 use cf_core::table::{Lut3, Table};
 use cf_core::{rng::Rng, Img};
 use rayon::prelude::*;
@@ -33,7 +34,7 @@ pub struct Settings {
 }
 
 /// Bridge-camera raw to the exposure of the film's three layers.
-pub fn expose(d: &Data, film: &Film, raw: &Img, s: &Settings) -> Img {
+pub fn expose(d: &Data, film: &Film, raw: Img, s: &Settings) -> Img {
     let scene = spectrum(d, s.cct, s.duv);
     let mut light: Vec<f64> = if s.native_white { scene.iter().map(|v| v.max(1e-8)).collect() } else { film.reference.iter().map(|v| v.max(1e-8)).collect() };
     let mean = light.iter().sum::<f64>() / WAVES as f64;
@@ -51,15 +52,12 @@ pub fn expose(d: &Data, film: &Film, raw: &Img, s: &Settings) -> Img {
     v[0] = [0.0; 3];
     let table = Lut3 { lo: 0.0, hi: 1.0, n: LIFT, v };
     let wb: [f32; 3] = std::array::from_fn(|k| (d.bridge.iter().map(|c| c[k]).sum::<f64>() / d.bridge.iter().zip(&scene).map(|(c, i)| c[k] * i).sum::<f64>()) as f32);
-    let gain = 2f64.powf(s.density_ev) as f32;
-    let mut o = raw.clone();
-    o.each_px(|p| {
+    let gain = cf_core::fast::wide::exp2(s.density_ev) as f32;
+    raw.change3(|p| {
         let v: [f32; 3] = std::array::from_fn(|k| p[k].max(0.0) * wb[k]);
         let t = v[0].max(v[1]).max(v[2]).max(1.0);
-        let h = table.at(v.map(|x| x / t));
-        (0..3).for_each(|k| p[k] = t * gain * h[k].max(1e-10));
-    });
-    o
+        table.at(v.map(|x| x / t)).map(|h| t * gain * h.max(1e-10))
+    })
 }
 
 /// Light that bounces off the film base three times, mostly into the red layer. (Scatter inside the emulsion is far below a pixel here.)
@@ -77,21 +75,21 @@ pub fn halate(mut h: Img, pitch: f64) -> Img {
 /// Layer exposure to log exposure about mid grey, mapped into the film's range.
 fn log_exposure(mut h: Img, film: &Film, native: bool) -> Img {
     const STOP: f64 = std::f64::consts::LOG10_2;
-    let grey = -(0.18f64.log10());
+    let grey = -(0.18f64.qlog10());
     let (lo, hi) = if native { film.native } else { film.original };
     let map = move |ev: f64| -> f64 {
         if native {
             const W: f64 = 0.45;
             let (a, b) = (lo + W, hi - W);
-            if ev < a { a - W * ((a - ev) / W).tanh() } else if ev > b { b + W * ((ev - b) / W).tanh() } else { ev }
+            if ev < a { a - W * ((a - ev) / W).qtanh() } else if ev > b { b + W * ((ev - b) / W).qtanh() } else { ev }
         } else {
             const CORE: f64 = 2.5;
             if lo <= -6.6 && hi >= 6.6 { return ev }
-            let side = |x: f64, end: f64| { let s = (end - CORE).max(1.5); CORE + s * ((x - CORE) / (s * 1.35)).tanh() };
+            let side = |x: f64, end: f64| { let s = (end - CORE).max(1.5); CORE + s * ((x - CORE) / (s * 1.35)).qtanh() };
             if ev < -CORE && lo > -6.6 { -side(-ev, -lo) } else if ev > CORE && hi < 6.6 { side(ev, hi) } else { ev }
         }
     };
-    h.each_px(|p| p.iter_mut().for_each(|v| *v = (map(((v.max(1e-10) as f64).log10() + grey) / STOP) * STOP) as f32));
+    h.each_px(|p| p.iter_mut().for_each(|v| *v = (map(((v.max(1e-10) as f64).qlog10() + grey) / STOP) * STOP) as f32));
     h
 }
 
@@ -103,9 +101,7 @@ fn table(x: &[f64], y: &[f64]) -> Table {
 }
 
 fn lookup(h: &Img, t: &[Table; 3]) -> Img {
-    let mut o = h.clone();
-    o.each_px(|p| (0..3).for_each(|k| p[k] = t[k].at(p[k])));
-    o
+    h.map3(|p| std::array::from_fn(|k| t[k].at(p[k])))
 }
 
 /// Each layer's developing dye releases an inhibitor that spreads and lowers the effective exposure of every layer. The curves before inhibition
@@ -120,8 +116,9 @@ fn inhibit(h: &Img, film: &Film, m: &M3, pitch: f64) -> Img {
     });
     let (sig, m) = (INHIBITOR_UM / pitch, cf_core::color::to32(m));
     let mut d = lookup(h, &before);
+    let (spread, mut b) = (gaussian_kernel(sig), Img::new(h.h, h.w, 3));
     for _ in 0..6 {
-        if sig > 0.3 { d = gaussian(&d, sig, Border::Reflect) }
+        if sig > 0.3 { sep_filter_to(&d, &spread, Border::Reflect, &mut b); std::mem::swap(&mut d, &mut b) }
         d.d.par_chunks_exact_mut(3).zip(h.d.par_chunks_exact(3)).for_each(|(p, h)| {
             let b = [p[0], p[1], p[2]];
             (0..3).for_each(|c| p[c] = before[c].at(h[c] - (b[0] * m[0][c] + b[1] * m[1][c] + b[2] * m[2][c])));
@@ -147,7 +144,7 @@ fn status_m(d: &Data, film: &Film, dye: V3) -> (V3, M3) {
     let read = |x: V3| -> V3 {
         let mut s = [0f64; 3];
         for l in 0..WAVES { let t = film.through(x, l); (0..3).for_each(|k| s[k] += t * d.status_m[l][k]) }
-        s.map(|v| -v.max(1e-12).log10())
+        s.map(|v| -v.max(1e-12).qlog10())
     };
     let at = read(dye);
     let cols: [V3; 3] = std::array::from_fn(|k| { let mut x = dye; x[k] += 1e-4; let r = read(x); std::array::from_fn(|i| (r[i] - at[i]) / 1e-4) });
@@ -192,7 +189,7 @@ fn grain(data: &Data, film: &Film, mut dye: Img, pitch: f64, seed: u32) -> Img {
 }
 
 /// Bridge-camera raw to the negative's dye amounts (cyan, magenta, yellow).
-pub fn develop(d: &Data, film: &Film, raw: &Img, s: &Settings) -> Img {
+pub fn develop(d: &Data, film: &Film, raw: Img, s: &Settings) -> Img {
     let h = expose(d, film, raw, s);
     let h = if s.halation { halate(h, s.pitch) } else { h };
     let h = log_exposure(h, film, s.native_stops);
@@ -209,12 +206,10 @@ pub fn develop(d: &Data, film: &Film, raw: &Img, s: &Settings) -> Img {
 
 /// The negative on a light table, linear sRGB.
 pub fn light_table(d: &Data, film: &Film, dye: &Img) -> Img {
-    let mut o = dye.clone();
-    o.each_px(|p| {
-        let x = [p[0] as f64, p[1] as f64, p[2] as f64];
+    dye.map3(|p| {
+        let x = p.map(|v| v as f64);
         let mut s = [0f64; 3];
         for l in 0..WAVES { let t = film.through(x, l); (0..3).for_each(|k| s[k] += t * d.lighttable[l][k]) }
-        (0..3).for_each(|k| p[k] = s[k].clamp(0.0, 1.0) as f32);
-    });
-    o
+        s.map(|v| v.clamp(0.0, 1.0) as f32)
+    })
 }

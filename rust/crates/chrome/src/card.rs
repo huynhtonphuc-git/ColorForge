@@ -1,4 +1,5 @@
 //! A film card: its stock, its look if it has one, and the order its physics runs in.
+use rayon::prelude::*;
 use crate::{exposure, grain, legacy, physics, stock::*, view::Tables};
 use cf_core::{ops::*, Img};
 use serde_json::{json, Value};
@@ -151,7 +152,7 @@ impl Card {
                 None => legacy::k14_grain(st, &x, pitch, GRAIN_GAIN * p.grain),
             };
         }
-        let x = balance(physics::apply(st, &exposure::spectral(scene, st, ev), &self.params(p, tex), pitch));
+        let x = balance(physics::apply(st, exposure::spectral(scene, st, ev), &self.params(p, tex), pitch));
         let x = clarity(x, p.clarity, pitch);
         if p.grain <= 0.0 {
             return x;
@@ -165,10 +166,10 @@ impl Card {
 /// Creative: wide local contrast at 200 um on the film. 0 is pure film.
 fn clarity(mut x: Img, amount: f64, pitch: f64) -> Img {
     if amount != 0.0 {
-        let m = Img { h: x.h, w: x.w, c: 1, d: x.d.chunks_exact(3).map(|p| (p[0] + p[1] + p[2]) / 3.0).collect() };
+        let m = Img { h: x.h, w: x.w, c: 1, d: x.d.par_chunks_exact(3).with_min_len(4096).map(|p| (p[0] + p[1] + p[2]) / 3.0).collect() };
         let b = gaussian(&m, 200.0 / pitch, Border::Reflect101);
         let k = (amount * 0.5) as f32;
-        x.d.chunks_exact_mut(3).zip(m.d.iter().zip(&b.d)).for_each(|(p, (m, b))| p.iter_mut().for_each(|v| *v += k * (m - b)));
+        x.d.par_chunks_exact_mut(3).zip(m.d.par_iter().zip(&b.d)).with_min_len(4096).for_each(|(p, (m, b))| p.iter_mut().for_each(|v| *v += k * (m - b)));
     }
     x
 }

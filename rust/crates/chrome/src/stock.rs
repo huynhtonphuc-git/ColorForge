@@ -1,4 +1,5 @@
 //! A film stock: the maker's data as solved by rust/tools/bake_chromeforge.py, and the spectral colour tables made from it.
+use cf_core::fast::Fast;
 use cf_core::color::{self, apply, bradford, mul, Cam16, D65, XYZ_TO_BT2020};
 use cf_core::table::{Curves, Lut3};
 use cf_core::{cfb::Cfb, color::V3, ops::interp};
@@ -95,7 +96,7 @@ impl Stock {
 
     /// log10 exposure of 18 % grey (ISO arithmetic speed point).
     pub fn grey(&self) -> f64 {
-        (10.0 / self.iso).log10()
+        (10.0 / self.iso).qlog10()
     }
 
     pub fn amount(&self, lh: f64, c: usize) -> f64 {
@@ -157,12 +158,12 @@ pub fn bake(st: &Stock, cmf: &[f64], light: &Light, finish: impl Fn(V3) -> V3 + 
     let trans = |c: usize| -> Vec<Vec<f64>> {
         (0..n).map(|i| {
             let a = st.amount(if i == n - 1 { hi } else { lo + i as f64 * ((hi - lo) / (n - 1) as f64) }, c);
-            st.dye[c].iter().map(|d| 10f64.powf(-light.callier * a * d)).collect()
+            st.dye[c].iter().map(|d| cf_core::fast::wide::exp10(-light.callier * a * d)).collect()
         }).collect()
     };
     let t = [trans(0), trans(1), trans(2)];
     // base transmission times lamp times matching functions
-    let b: Vec<V3> = (0..WAVES).map(|w| { let v = 10f64.powf(-st.base[w]) * light.lamp[w]; std::array::from_fn(|c| v * cmf[w * 3 + c]) }).collect();
+    let b: Vec<V3> = (0..WAVES).map(|w| { let v = cf_core::fast::wide::exp10(-st.base[w]) * light.lamp[w]; std::array::from_fn(|c| v * cmf[w * 3 + c]) }).collect();
     let sum = |f: &dyn Fn(usize) -> f64| -> V3 { let mut s = [0.0; 3]; for w in 0..WAVES { let v = f(w); for c in 0..3 { s[c] += v * b[w][c]; } } s };
     let clear = sum(&|_| 1.0);
     let wp = clear.map(|v| v / clear[1]);
@@ -171,8 +172,8 @@ pub fn bake(st: &Stock, cmf: &[f64], light: &Light, finish: impl Fn(V3) -> V3 + 
         Some((above, dmax)) => {
             let lh = inverse(st.density[1].last().unwrap() + above, &st.loge, &st.density[1]);
             let a: V3 = std::array::from_fn(|c| st.amount(lh, c));
-            let w = sum(&|w| 10f64.powf(-light.callier * (0..3).map(|c| a[c] * st.dye[c][w]).sum::<f64>()));
-            let floor = clear[1] * 10f64.powf(-dmax);
+            let w = sum(&|w| cf_core::fast::wide::exp10(-light.callier * (0..3).map(|c| a[c] * st.dye[c][w]).sum::<f64>()));
+            let floor = clear[1] * cf_core::fast::wide::exp10(-dmax);
             (1.0 / (w[1] - floor).max(1e-9), floor)
         }
     };
@@ -207,7 +208,7 @@ pub fn appearance_lut(v: &Viewing, top: f64) -> Lut3 {
 /// Lookup in a cube-root spaced table.
 #[inline]
 pub fn cbrt_at(l: &Lut3, p: [f32; 3]) -> [f32; 3] {
-    l.at_grid(p.map(|v| (v.clamp(0.0, l.hi) / l.hi).cbrt() * (l.n - 1) as f32))
+    l.at_grid(p.map(|v| (v.clamp(0.0, l.hi) / l.hi).qcbrt() * (l.n - 1) as f32))
 }
 
 /// A fitted grade after the film, in CIELAB (graded cards only; not film data).
@@ -240,9 +241,9 @@ impl Look {
         const WP: V3 = [0.95047, 1.0, 1.08883];
         const E: f64 = 216.0 / 24389.0;
         const K: f64 = 24389.0 / 27.0;
-        let f: V3 = std::array::from_fn(|i| { let t = xyz[i] / WP[i]; if t > E { t.max(1e-9).cbrt() } else { (K * t + 16.0) / 116.0 } });
+        let f: V3 = std::array::from_fn(|i| { let t = xyz[i] / WP[i]; if t > E { t.max(1e-9).qcbrt() } else { (K * t + 16.0) / 116.0 } });
         let (l, a, b) = (116.0 * f[1] - 16.0, 500.0 * (f[0] - f[1]), 200.0 * (f[1] - f[2]));
-        let (c, h) = (a.hypot(b), b.atan2(a).to_degrees().rem_euclid(360.0));
+        let (c, h) = (a.qhypot(b), cf_core::fast::wide::atan2_deg(b, a).turn());
         let l2 = interp(l, &TONE_L, &self.tone) + (l - 100.0).max(0.0) + l.min(0.0);
         let w = (c / 10.0).clamp(0.0, 1.0);
         let w = w * w * (3.0 - 2.0 * w);

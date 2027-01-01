@@ -1,4 +1,5 @@
 //! The scene's light, and the scene as the bridge camera would have recorded it under that light.
+use cf_core::fast::Fast;
 use crate::film::{Data, WAVES};
 use cf_core::color::{apply, bradford, inv, mul, M3, V3, D65, XYZ_TO_BT2020};
 use serde_json::Value;
@@ -12,7 +13,7 @@ pub fn cct_duv(d: &Data, x: f64, y: f64) -> (f64, f64) {
         let (du, dv) = (s[1][1] - s[0][1], s[1][2] - s[0][2]);
         let t = (((u - s[0][1]) * du + (v - s[0][2]) * dv) / (du * du + dv * dv)).clamp(0.0, 1.0);
         let (eu, ev) = (u - s[0][1] - t * du, v - s[0][2] - t * dv);
-        let e = eu.hypot(ev);
+        let e = eu.qhypot(ev);
         if e < best.0 { best = (e, s[0][0] + t * (s[1][0] - s[0][0]), e.copysign(ev)) }
     }
     (best.1, best.2)
@@ -42,7 +43,7 @@ pub fn spectrum(d: &Data, cct: f64, duv: f64) -> Vec<f64> {
         d.wl.iter().map(|w| 1e14 * w.powi(-5) / (1.4388e7 / (w * t)).exp_m1()).collect()
     };
     if duv.abs() > 1e-6 {
-        s.iter_mut().zip(&d.wl).for_each(|(v, w)| *v *= (duv * 1.5 * (-0.5 * ((w - 545.0) / 30.0).powi(2)).exp()).exp());
+        s.iter_mut().zip(&d.wl).for_each(|(v, w)| *v *= (duv * 1.5 * (-0.5 * ((w - 545.0) / 30.0).powi(2)).qexp()).qexp());
     }
     let mean = s.iter().sum::<f64>() / s.len() as f64;
     s.iter_mut().for_each(|v| *v /= mean);

@@ -1,4 +1,5 @@
 //! Film profiles seen through the scanning camera: dye amounts to camera densities and back, the scan light, and which film it is.
+use cf_core::fast::Fast;
 use cf_core::cfb::Cfb;
 use cf_core::color::{apply, inv, mul, M3, V3};
 use cf_core::ops::interp;
@@ -83,13 +84,13 @@ impl Data {
 
     /// A white LED whose camera response has exactly the measured red/green and blue/green: blue pump and phosphor, tilted smoothly.
     pub fn scan_light(&self, ssf: &[V3], rgb: V3) -> Vec<f64> {
-        let bell = |w: f64, c: f64, s: f64| (-0.5 * ((w - c) / s).powi(2)).exp();
+        let bell = |w: f64, c: f64, s: f64| (-0.5 * ((w - c) / s).powi(2)).qexp();
         let led = |w: f64| bell(w, 450.0, 10.5) + 0.60 * bell(w, 555.0, 52.0) + 0.25 * bell(w, 610.0, 42.0) + 0.005;
-        let spec = |p: [f64; 2]| -> Vec<f64> { self.wl.iter().map(|&w| { let u = (w - 560.0) / 100.0; led(w) * (p[0] * u + p[1] * u * u).exp() }).collect() };
-        let t = rgb.map(|v| v.max(1e-12).ln());
+        let spec = |p: [f64; 2]| -> Vec<f64> { self.wl.iter().map(|&w| { let u = (w - 560.0) / 100.0; led(w) * (p[0] * u + p[1] * u * u).qexp() }).collect() };
+        let t = rgb.map(|v| v.max(1e-12).qln());
         let p = fit2(|p| {
             let s = spec(p);
-            let r: V3 = std::array::from_fn(|k| s.iter().zip(ssf).map(|(a, b)| a * b[k]).sum::<f64>().max(1e-12).ln());
+            let r: V3 = std::array::from_fn(|k| s.iter().zip(ssf).map(|(a, b)| a * b[k]).sum::<f64>().max(1e-12).qln());
             vec![r[0] - r[1] - t[0] + t[1], r[2] - r[1] - t[2] + t[1]]
         }, [0.0; 2], [-8.0; 2], [8.0; 2], None);
         let s = spec(p);
@@ -102,7 +103,7 @@ impl Data {
         let p = self.profile(film)?;
         let see = |l: &[f64]| -> V3 { std::array::from_fn(|k| l.iter().zip(&p.sens).map(|(a, b)| a * b[k]).sum::<f64>().max(1e-12)) };
         let r = see(&self.d55);
-        let pts: Vec<[f64; 2]> = self.lights.iter().map(|l| { let e = see(l); let d: V3 = std::array::from_fn(|k| (e[k] / r[k]).log10()); [d[0] - d[1], d[2] - d[1]] }).collect();
+        let pts: Vec<[f64; 2]> = self.lights.iter().map(|l| { let e = see(l); let d: V3 = std::array::from_fn(|k| (e[k] / r[k]).qlog10()); [d[0] - d[1], d[2] - d[1]] }).collect();
         let m: [f64; 2] = std::array::from_fn(|k| pts.iter().map(|p| p[k]).sum::<f64>() / pts.len() as f64);
         let a = singular((0..2).map(|k| pts.iter().map(|p| p[k] - m[k]).collect()).collect()).remove(0).1;
         Ok(if a[1] < 0.0 { [-a[0], -a[1]] } else { [a[0], a[1]] })
@@ -120,7 +121,7 @@ pub struct Inverter {
 impl Inverter {
     pub fn new(p: &Profile, ssf: &[V3], light: &[f64]) -> Inverter {
         let w: Vec<V3> = ssf.iter().zip(light).map(|(s, l)| s.map(|v| v * l)).collect();
-        let x0 = std::array::from_fn(|k| p.base.iter().zip(&w).map(|(b, w)| 10f64.powf(-b) * w[k]).sum());
+        let x0 = std::array::from_fn(|k| p.base.iter().zip(&w).map(|(b, w)| cf_core::fast::wide::exp10(-b) * w[k]).sum());
         Inverter { base: p.base.clone(), dyes: p.dyes.clone(), w, x0 }
     }
 
@@ -128,7 +129,7 @@ impl Inverter {
     fn slopes(&self, d: V3) -> (V3, M3) {
         let (mut x, mut j) = ([0f64; 3], [[0f64; 3]; 3]);
         for ((b, e), w) in self.base.iter().zip(&self.dyes).zip(&self.w) {
-            let t = 10f64.powf(-(b + d[0] * e[0] + d[1] * e[1] + d[2] * e[2]));
+            let t = cf_core::fast::wide::exp10(-(b + d[0] * e[0] + d[1] * e[1] + d[2] * e[2]));
             for c in 0..3 {
                 let q = t * w[c];
                 x[c] += q;
@@ -136,7 +137,7 @@ impl Inverter {
             }
         }
         let x = x.map(|v| v.max(1e-12));
-        (std::array::from_fn(|c| -(x[c] / self.x0[c]).max(1e-12).log10()), std::array::from_fn(|c| j[c].map(|v| v / x[c])))
+        (std::array::from_fn(|c| -(x[c] / self.x0[c]).max(1e-12).qlog10()), std::array::from_fn(|c| j[c].map(|v| v / x[c])))
     }
 
     pub fn forward(&self, d: V3) -> V3 {
@@ -212,7 +213,7 @@ pub(crate) fn round(v: f64, n: i32) -> f64 {
 }
 
 pub fn identify(d: &Data, base_t: V3, ssf: &[V3], light: &[f64], slopes: Option<[f64; 2]>) -> FilmId {
-    let logs = |b: V3| { let b = b.map(|v| v.max(1e-6)); [(b[2] / b[0]).log10(), (b[1] / b[0]).log10()] };
+    let logs = |b: V3| { let b = b.map(|v| v.max(1e-6)); [(b[2] / b[0]).qlog10(), (b[1] / b[0]).qlog10()] };
     let seen = logs(base_t);
     let fit: Vec<f64> = d.films.iter().map(|f| {
         let p = &d.profiles[f];
@@ -226,15 +227,15 @@ pub fn identify(d: &Data, base_t: V3, ssf: &[V3], light: &[f64], slopes: Option<
         n
     }).collect();
     let least = fit.iter().copied().fold(f64::MAX, f64::min);
-    let sum = fit.iter().map(|n| (least - n).exp()).sum::<f64>();
+    let sum = fit.iter().map(|n| (least - n).qexp()).sum::<f64>();
     let mut order: Vec<usize> = (0..fit.len()).collect();
     order.sort_by(|&a, &b| fit[a].total_cmp(&fit[b]));
-    let prob = |i: usize| (least - fit[i]).exp() / sum;
+    let prob = |i: usize| (least - fit[i]).qexp() / sum;
     let far = (2.0 * least / if slopes.is_some() { 4.0 } else { 2.0 }).sqrt();
     let fallback = far > 2.8;
     FilmId {
         film_id: if fallback { FALLBACK.into() } else { d.films[order[0]].clone() },
-        confidence: round(((-0.35 * far * far).exp() * (0.4 + 0.6 * prob(order[0]))).clamp(0.0, 1.0), 3),
+        confidence: round(((-0.35 * far * far).qexp() * (0.4 + 0.6 * prob(order[0]))).clamp(0.0, 1.0), 3),
         best_dist: round(far, 2),
         fallback,
         top3: order[..3].iter().map(|&i| Guess { film_id: d.films[i].clone(), prob: round(prob(i), 3) }).collect(),

@@ -3,6 +3,7 @@ use crate::{card::*, stock::Common, view::*};
 use cf_core::{ops::*, wheels::Wheels, Img};
 use cf_raw::denoise::Net;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -32,6 +33,8 @@ pub struct Frame {
     pub film: Developed,
     small: Img,
     seconds: f64,
+    /// taken from memory when last opened, so that opening took no time
+    remembered: AtomicBool,
 }
 
 pub struct Studio {
@@ -88,7 +91,7 @@ impl Studio {
     pub fn open(&self, path: &Path, physics: Physics, status: Status) -> Result<Arc<Frame>, String> {
         let hit = { let m = self.memory.lock().unwrap(); m.iter().find(|f| f.input.path == path && f.physics == physics).cloned() };
         let frame = match hit {
-            Some(f) => f,
+            Some(f) => { f.remembered.store(true, Relaxed); f }
             None => {
                 let (card, options) = (self.card(&physics.film)?, (physics.denoise, physics.lens));
                 let known = { let m = self.memory.lock().unwrap(); m.iter().find(|f| f.input.path == path && f.input.options == options).map(|f| f.input.clone()) };
@@ -108,7 +111,7 @@ impl Studio {
                 let t = Instant::now();
                 let film = card.develop(&self.common, scene, &physics, card.meter(&input.scene, &physics));
                 let small = fit_side(&film.log_h, PREVIEW_SIDE);
-                Arc::new(Frame { card, physics, small, film, seconds: t.elapsed().as_secs_f64(), input: input.clone() })
+                Arc::new(Frame { remembered: false.into(), card, physics, small, film, seconds: t.elapsed().as_secs_f64(), input: input.clone() })
             }
         };
         let mut m = self.memory.lock().unwrap();
@@ -136,7 +139,7 @@ impl Frame {
     }
 
     pub fn seconds(&self) -> Value {
-        json!({"input": r1(self.input.seconds), "physics": r1(self.seconds)})
+        json!({"input": r1(self.input.seconds), "physics": if self.remembered.load(Relaxed) { 0.0 } else { r1(self.seconds) }})
     }
 
     pub fn preview(&self, a: &Value) -> Result<Vec<u8>, String> {
@@ -185,7 +188,7 @@ impl Frame {
         };
         std::fs::create_dir_all(dir).map_err(|e| format!("The output folder could not be made: {e}"))?;
         let path = dir.join(&name);
-        std::fs::write(&path, &bytes).map_err(|e| format!("{name} could not be saved: {e}"))?;
+        cf_core::save(&path, &bytes).map_err(|e| format!("{name} could not be saved: {e}"))?;
         let f = &self.film;
         Ok(json!({"file": name, "path": path.to_string_lossy(), "source": self.input.path.file_name().map(|n| n.to_string_lossy()), "format": format, "bytes": bytes.len(), "shape": [f.log_h.h, f.log_h.w, 3], "seconds": r1(t.elapsed().as_secs_f64()),
             "adjust": a, "physics": self.physics.json(), "auto_ev": (f.ev * 100.0).round() / 100.0, "exposure_mode": if self.card.full_texture(&self.physics) { "slide_meter" } else { "auto" }, "resolution": f.resolution, "view": format!("{:?}", adj.view).to_lowercase(), "plan": self.input.plan}))

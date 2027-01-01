@@ -1,4 +1,4 @@
-# ColorForge 3, in Rust
+# ColorForge 2.0, in Rust
 
 The same ColorForge, rewritten as one native program for Windows (64-bit Intel and AMD) and macOS (Apple silicon). No Python, no setup.
 
@@ -13,17 +13,18 @@ Research use only, under the [PolyForm Noncommercial License 1.0.0](../LICENSE).
 
 Exports go to `Pictures/ColorForge`.
 
-## What differs from 2.0
+## What differs from the Python version
 
 Every stage was compared with the Python version; film colour, tone and sharpness agree. These differ on purpose:
 
-- **Exposure of some camera raws.** 3.0 uses the level where each sensor really clips. 2.0 often used the largest number the file could hold, so those photos came in darker.
+- **Exposure of some camera raws.** The Rust version uses the level where each sensor really clips. Python often used the largest number the file could hold, so those photos came in darker.
+- **Demosaic.** The step that gives every pixel its three colours is new (Zhang and Wu 2005, on square roots of white-balanced light). On eight photos with a known true picture its error is 4.8 dB lower than the former method's, about 40 % less, with far fewer purple and green fringes on fine lines. The sensor's own values are kept exactly. Lens correction now uses exact positions instead of 1/32 pixel steps.
 - **White balance, lens data and picture size** come from a newer raw reader and lens database, so more cameras and lenses are recognised. Empty edge columns of some sensors are cut off.
-- **"Before" picture.** 2.0 applied the screen's brightness curve twice, which made it look washed out. 3.0 applies it once.
+- **"Before" picture.** Python applied the screen's brightness curve twice, which made it look washed out. The Rust version applies it once.
 - **ChromeForge's grain** has the same strength and size, but a different random pattern. NegaForge's is the same grain for grain.
-- **ReversalForge** reads a roll once, several files at a time, and keeps what it learnt in your user cache folder. It was compared with 2.0 on artificial scans made from real film densities.
+- **ReversalForge** reads a roll once, several files at a time, and keeps what it learnt in your user cache folder. It was compared with Python on artificial scans made from real film densities.
 - **CineForge** is about twice as fast, and its two vision models come with the download. A second render of a look gets a number at the end of its name, not the time.
-- **Previews** keep full colour resolution; 2.0 stored their colour at half size.
+- **Previews** keep full colour resolution; Python stored their colour at half size.
 - **Sensors with a 4 x 4 colour filter** that the camera did not rearrange are refused with a message.
 - Rendering runs on the processor (all cores); no graphics card is used.
 

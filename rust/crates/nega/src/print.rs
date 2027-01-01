@@ -1,4 +1,5 @@
 //! Negative to print: the enlarger's light, lens glare, timing, grading and the paper's own curves and dyes.
+use cf_core::fast::{simd, Fast};
 use crate::film::{Film, Printer, WAVES};
 use cf_core::color::{apply, V3};
 pub use cf_core::grade::Grade;
@@ -25,7 +26,7 @@ pub fn exposure(film: &Film, pr: &Printer, dye: V3) -> V3 {
 pub fn paper(pr: &Printer, h: V3, g: &Grade) -> V3 {
     let b = apply(&pr.mix, h);
     let m = b.iter().sum::<f64>() / 3.0;
-    let to = if pr.knee > 0.0 && m.abs() > 0.18 { (0.18 + pr.knee * ((m.abs() - 0.18) / (pr.knee * 1.35)).tanh()).copysign(m) } else { m };
+    let to = if pr.knee > 0.0 && m.abs() > 0.18 { (0.18 + pr.knee * ((m.abs() - 0.18) / (pr.knee * 1.35)).qtanh()).copysign(m) } else { m };
     let c = apply(&pr.calib, b.map(|v| v - m + to));
     let h = g.apply(std::array::from_fn(|k| pr.aim[k] + c[k] + pr.shift[k]), pr.aim);
     let d: V3 = std::array::from_fn(|k| interp(h[k], &pr.loge, &pr.curves[k]));
@@ -49,27 +50,26 @@ pub struct ToPaper {
 impl ToPaper {
     pub fn new(film: &Film, pr: &Printer, dye: &Img) -> ToPaper {
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        // the preview's negative: small enough for one core
         dye.d.chunks_exact(3).for_each(|p| (0..3).for_each(|k| { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]) }));
         let (a, b) = (lo.map(|v| v as f64 - 0.05), hi.map(|v| v as f64 + 0.05));
-        let v = cube(NA, a, b, |d| exposure(film, pr, d).map(|v| v.max(1e-12).log10()));
+        let v = cube(NA, a, b, |d| exposure(film, pr, d).map(|v| v.max(1e-12).qlog10()));
         ToPaper { lo: a.map(|v| v as f32), k: std::array::from_fn(|k| ((NA - 1) as f64 / (b[k] - a[k])) as f32), lut: Lut3 { lo: 0.0, hi: 1.0, n: NA, v } }
     }
 
-    pub fn apply(&self, dye: &Img) -> Img {
-        let mut o = dye.clone();
-        o.each_px(|p| { let q = self.lut.at_grid(std::array::from_fn(|k| ((p[k] - self.lo[k]) * self.k[k]).clamp(0.0, (NA - 1) as f32))); p.copy_from_slice(&q) });
-        o
+    pub fn at(&self, p: [f32; 3]) -> [f32; 3] {
+        self.lut.at_grid(std::array::from_fn(|k| ((p[k] - self.lo[k]) * self.k[k]).clamp(0.0, (NA - 1) as f32)))
     }
 }
 
 /// The veil of light the enlarger lens and paper spread over the whole picture, linear.
 pub fn veil(log_h: &Img) -> Img {
-    let lin = log_h.map(|v| 10f32.powf(v));
+    let lin = log_h.map(|v| cf_core::fast::exp10(v));
     broad_gaussian(&lin, log_h.h.max(log_h.w) as f64 * GLARE_RADIUS)
 }
 
 pub fn add_veil(log_h: &mut Img, veil: &Img) {
-    log_h.d.par_iter_mut().zip(&veil.d).for_each(|(v, b)| *v = ((1.0 - GLARE) * 10f32.powf(*v) + GLARE * b).max(1e-12).log10());
+    log_h.d.par_chunks_mut(4096).zip(veil.d.par_chunks(4096)).for_each(|(v, b)| simd(|| v.iter_mut().zip(b).for_each(|(v, b)| *v = ((1.0 - GLARE) * cf_core::fast::exp10(*v) + GLARE * b).max(1e-12).qlog10())));
 }
 
 /// Print exposure in stops and the three printer lights (0.025 log a point), as shifts of log exposure.
@@ -90,9 +90,8 @@ pub fn to_print(pr: &Printer, g: &Grade, small: &Img, off: V3) -> Lut3 {
     Lut3 { lo: lo as f32, hi: hi as f32, n: NB, v: cube(NB, [lo; 3], [hi; 3], |h| paper(pr, h, g)) }
 }
 
-pub fn print(log_h: &Img, lut: &Lut3, off: V3) -> Img {
+/// The print of one pixel's log paper exposure.
+pub fn printed(lut: &Lut3, off: V3) -> impl Fn([f32; 3]) -> [f32; 3] + Sync + '_ {
     let off = off.map(|v| v as f32);
-    let mut o = log_h.clone();
-    o.each_px(|p| p.copy_from_slice(&lut.at([p[0] + off[0], p[1] + off[1], p[2] + off[2]]).map(|v| v.clamp(0.0, 1.0))));
-    o
+    move |p| lut.at([p[0] + off[0], p[1] + off[1], p[2] + off[2]]).map(|v| v.clamp(0.0, 1.0))
 }

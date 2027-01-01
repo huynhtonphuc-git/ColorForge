@@ -28,7 +28,9 @@ fn filters_match() {
     close("area", &resize_area(&x, 77, 123), &g.img("area").unwrap(), 2e-5);
     close("area, whole factor", &resize_area(&x.crop(0, 0, 210, 316), 105, 158), &g.img("area_int").unwrap(), 2e-5);
     close("linear", &resize_linear(&x, 500, 700), &g.img("linear").unwrap(), 2e-5);
-    close("lanczos", &remap_lanczos4(&x.plane(0), |y, i| (i as f32 * 0.98 + 2.3, y as f32 * 1.02 - 1.7)), &g.img("lanczos").unwrap(), 2e-4);
+    // on OpenCV's own positions, which it rounds to 1/32 pixel
+    let q = |v: f32| ((v * 32.0).round_ties_even() / 32.0) as f64;
+    close("lanczos", &remap_lanczos4(&x.plane(0), |y, i| [[q(i as f32 * 0.98 + 2.3), q(y as f32 * 1.02 - 1.7)]]), &g.img("lanczos").unwrap(), 2e-4);
     let p = Plan::new(211, 317, 20, 8.8);
     assert_eq!(vec![p.h as f32, p.w as f32], g.f32("fft_shape").unwrap());
     let k = (2.0 * std::f32::consts::PI * 7.5).powi(2);

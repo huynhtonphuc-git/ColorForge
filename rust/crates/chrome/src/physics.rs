@@ -1,5 +1,6 @@
 //! Emulsion optics, then development: light spreads in the emulsion, the baked development simulation follows,
 //! and Real Film Texture adds the lateral dye bleed.
+use cf_core::fast::Fast;
 use crate::stock::{inverse, Stock};
 use cf_core::{fft::Plan, grain::bessel, ops::*, Img};
 use rayon::prelude::*;
@@ -61,7 +62,7 @@ pub fn film_resolution(st: &Stock, p: &Params) -> (usize, f64) {
     let amax = st.amounts[1].iter().copied().fold(f64::MIN, f64::max);
     let s_ref = 1.0 - st.amount(lh, 1) / amax;
     let beta = p.a / s_ref.max(1e-3);
-    let g = |s: f64, f2: f64| (-2.0 * PI * PI * s * s * f2).exp();
+    let g = |s: f64, f2: f64| (-2.0 * PI * PI * s * s * f2).qexp();
     let mtf = |f: f64| {
         let f2 = (f / 1000.0).powi(2);
         let b = W_DEV * g(S_DEV, f2) + (1.0 - W_DEV) * g(S_BR, f2);
@@ -78,7 +79,7 @@ fn ring_transfer(fmax: f64, r0: f64) -> (f64, Vec<f64>) {
     let dr = rmax / (N - 1) as f64;
     let w: Vec<(f64, f64)> = (0..N).map(|i| {
         let r = i as f64 * dr;
-        (r, ((-0.5 * ((r - r0) / RING_SIGMA).powi(2)).exp() + 0.25 * (-0.5 * (r / (0.35 * r0)).powi(2)).exp()) * (r + 0.5 * dr))
+        (r, ((-0.5 * ((r - r0) / RING_SIGMA).powi(2)).qexp() + 0.25 * (-0.5 * (r / (0.35 * r0)).powi(2)).qexp()) * (r + 0.5 * dr))
     }).collect();
     let s: f64 = w.iter().map(|v| v.1).sum();
     let step = top / (N - 1) as f64;
@@ -91,17 +92,15 @@ fn share(st: &Stock, lh: &Img) -> Img {
     let n = st.loge.len();
     let (x0, step) = (st.loge[0], (st.loge[n - 1] - st.loge[0]) / (n - 1) as f64);
     let r: [(f64, f64); 3] = std::array::from_fn(|c| (st.amounts[c].iter().copied().fold(f64::MAX, f64::min), st.amounts[c].iter().copied().fold(f64::MIN, f64::max)));
-    let mut o = lh.clone();
-    o.each_px(|p| {
-        for c in 0..3 {
+    lh.map3(|p| {
+        std::array::from_fn(|c| {
             let a = &st.amounts[c];
             let t = ((p[c] as f64 - x0) / step).clamp(0.0, (n - 1) as f64);
             let i = (t as usize).min(n - 2);
             let v = a[i] + (t - i as f64) * (a[i + 1] - a[i]);
-            p[c] = (1.0 - (v - r[c].0) / (r[c].1 - r[c].0)) as f32;
-        }
-    });
-    o
+            (1.0 - (v - r[c].0) / (r[c].1 - r[c].0)) as f32
+        })
+    })
 }
 
 /// Gaussian blur; wide ones run on a reduced image.
@@ -119,8 +118,7 @@ fn blur(s: &Img, sigma: f64) -> Img {
 fn develop(st: &Stock, lh: Img, pitch: f64, colour: f32, edges: f32) -> Img {
     let (t, d) = (&st.dev.table, &st.dev);
     let (x0, k, n) = (t.lo as f64, (t.n - 1) as f64 / (t.hi as f64 - t.lo as f64), t.n);
-    let mut out = lh.clone();
-    out.each_px(|p| {
+    let step = |mut p: [f32; 3]| {
         // tetrahedral, so equal exposures read only grey nodes
         let mut i = [0usize; 3];
         let mut f = [0f64; 3];
@@ -141,10 +139,12 @@ fn develop(st: &Stock, lh: Img, pitch: f64, colour: f32, edges: f32) -> Img {
             for e in 0..3 { s[e] += w * q[e] as f64 }
         }
         for e in 0..3 { p[e] += colour * s[e] as f32 }
-    });
-    if edges != 0.0 {
-        let s = share(st, &lh);
-        drop(lh);
+        p
+    };
+    if edges == 0.0 { return lh.change3(step) }
+    let s = share(st, &lh);
+    let mut out = lh.change3(step);
+    {
         for (j, v) in d.sigmas_um.iter().enumerate() {
             let b = blur(&s, v / pitch);
             let w: Vec<f32> = d.weights[j * 27..(j + 1) * 27].iter().map(|v| v * edges).collect();
@@ -163,13 +163,12 @@ fn develop(st: &Stock, lh: Img, pitch: f64, colour: f32, edges: f32) -> Img {
     out
 }
 
-pub fn apply(st: &Stock, log_h: &Img, p: &Params, pitch: f64) -> Img {
-    let (h, w) = (log_h.h, log_h.w);
+pub fn apply(st: &Stock, mut lh: Img, p: &Params, pitch: f64) -> Img {
+    let (h, w) = (lh.h, lh.w);
     let pad = ((S_BR * 2.5).max(p.ring_um + 2.0 * RING_SIGMA) / pitch).min(h.max(w) as f64 * 0.25).ceil() as usize;
     let plan = Plan::new(h, w, pad, pitch);
     let fmax = plan.freq.par_iter().copied().reduce(|| 0.0, f32::max);
     let (step, ring) = ring_transfer(fmax as f64, p.ring_um);
-    let mut lh = log_h.clone();
     for c in 0..3 {
         let hal = if c == 0 { p.halation } else { 0.0 };
         if p.k_um[c] <= 0.0 && hal <= 0.0 {
@@ -183,17 +182,17 @@ pub fn apply(st: &Stock, log_h: &Img, p: &Params, pitch: f64) -> Img {
             let i = (u as usize).min(ring.len() - 2);
             (1.0 - hal as f32) * t + hal as f32 * (ring[i] + (u - i as f64) * (ring[i + 1] - ring[i])) as f32
         });
-        let e = log_h.plane(c).map(|v| (v * std::f32::consts::LN_10).exp());
-        lh.set_plane(c, &plan.filter(&e, &t).map(|v| v.max(1e-8).log10()));
+        let e = lh.plane(c).change(|v| (v * std::f32::consts::LN_10).qexp());
+        lh.set_plane(c, &plan.filter(&e, &t).change(|v| v.max(1e-8).qlog10()));
     }
     let mut out = develop(st, lh, pitch, p.colour as f32, p.edges as f32);
     for c in 0..3 {
         if p.bleed_um[c] > 0.0 {
             let (cv, amax) = (&st.curves, st.curves.amax[c]);
             let k = (-2.0 * PI * PI * p.bleed_um[c] * p.bleed_um[c]) as f32;
-            let a = out.plane(c).map(|v| cv.fwd[c].at(v));
-            let b = plan.filter(&a, &plan.transfer(|f| (k * f * f).exp()));
-            out.set_plane(c, &b.map(|v| cv.inv[c].at(v.clamp(0.0, amax))));
+            let a = out.plane(c).change(|v| cv.fwd[c].at(v));
+            let b = plan.filter(&a, &plan.transfer(|f| (k * f * f).qexp()));
+            out.set_plane(c, &b.change(|v| cv.inv[c].at(v.clamp(0.0, amax))));
         }
     }
     out

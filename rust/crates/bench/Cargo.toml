@@ -1,0 +1,16 @@
+[package]
+name = "cf-bench"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+cf-core = { path = "../core" }
+cf-raw = { path = "../raw" }
+cf-out = { path = "../out" }
+cf-chrome = { path = "../chrome" }
+cf-nega = { path = "../nega" }
+cf-rev = { path = "../rev" }
+cf-cine = { path = "../cine" }
+serde_json = "1"

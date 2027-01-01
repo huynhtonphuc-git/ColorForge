@@ -1,4 +1,5 @@
 //! Correlated grain fields and their exact 48 um aperture calibration (grain_field.py of ColorForge 2.0).
+use crate::fast::Fast;
 use crate::ops::{gaussian_kernel, sep_filter, Border};
 use crate::{rng::Rng, Img};
 use rayon::prelude::*;
@@ -13,7 +14,7 @@ fn kernel(sig_px: f64) -> Vec<f32> {
     if sig_px >= 0.30 {
         gaussian_kernel(sig_px)
     } else if sig_px >= 0.08 {
-        let w = (-0.5 / (sig_px * sig_px)).exp() as f32;
+        let w = (-0.5 / (sig_px * sig_px)).qexp() as f32;
         let s = w + 1.0 + w;
         vec![w / s, 1.0 / s, w / s]
     } else {
@@ -54,7 +55,7 @@ pub fn bessel(order: i32, x: f64) -> f64 {
 /// Variance of a unit-variance cloud field read through a circular aperture (discrete Parseval sum).
 pub fn aperture_variance(cloud_um: f64, um_per_px: f64, aperture_um: f64) -> f64 {
     let s = cloud_um / um_per_px;
-    let n = if s < 6.0 { 128 } else { 1usize << (s * 24.0).log2().ceil() as u32 };
+    let n = if s < 6.0 { 128 } else { 1usize << (s * 24.0).qlog2().ceil() as u32 };
     let k = kernel(s);
     let r = k.len() as isize / 2;
     let e: f64 = k.iter().map(|&v| (v as f64).powi(2)).sum();
@@ -67,7 +68,7 @@ pub fn aperture_variance(cloud_um: f64, um_per_px: f64, aperture_um: f64) -> f64
     (0..n).into_par_iter().map(|y| {
         (0..=n / 2).map(|x| {
             let fx = x as f64 / (n as f64 * um_per_px);
-            let a = PI * aperture_um * freq(y).hypot(fx);
+            let a = PI * aperture_um * freq(y).qhypot(fx);
             let m = if a > 1e-6 { 2.0 * bessel(1, a) / a } else { 1.0 };
             h2[y] * h2[x] * m * m * if x == 0 || x == n / 2 { 1.0 } else { 2.0 }
         }).sum::<f64>()

@@ -1,8 +1,8 @@
-name: ColorForge 3 (Rust)
+name: ColorForge (Rust)
 on:
   push:
     branches: [main, rust]
-    tags: ["v3*"]
+    tags: ["v*-rust*"]
     paths: ["rust/**", "src/colorforge_app/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 permissions:

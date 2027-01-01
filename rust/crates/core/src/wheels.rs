@@ -1,4 +1,5 @@
 //! Three-way colour wheels: each tonal zone pushed toward a hue in a log domain.
+use crate::fast::Fast;
 use crate::Img;
 
 /// Hue (0 red, 120 green, 240 blue) and amount (0..100) for highlights, midtones, shadows.
@@ -20,7 +21,7 @@ impl Wheels {
             o.each_px(|p| {
                 let x = (p[0] + p[1] + p[2]) / 3.0 - grey as f32;
                 for (v, (c, w)) in &on {
-                    let g = (-0.5 * ((x - c) / w).powi(2)).exp();
+                    let g = (-0.5 * ((x - c) / w).powi(2)).qexp();
                     p.iter_mut().zip(v).for_each(|(a, b)| *a += g * b);
                 }
             });

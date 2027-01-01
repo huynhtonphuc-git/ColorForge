@@ -1,4 +1,5 @@
 //! An image of f32 samples, rows first, channels interleaved.
+use crate::fast::simd;
 use rayon::prelude::*;
 
 #[derive(Clone, Debug, Default)]
@@ -37,14 +38,38 @@ impl Img {
     }
 
     pub fn map(&self, f: impl Fn(f32) -> f32 + Sync + Send) -> Img {
-        Img { h: self.h, w: self.w, c: self.c, d: self.d.par_iter().map(|&x| f(x)).collect() }
+        let mut o = Img::new(self.h, self.w, self.c);
+        o.d.par_chunks_mut(4096).zip(self.d.par_chunks(4096)).for_each(|(o, x)| simd(|| o.iter_mut().zip(x).for_each(|(o, v)| *o = f(*v))));
+        o
+    }
+
+    /// The same without a second picture in memory.
+    pub fn change(mut self, f: impl Fn(f32) -> f32 + Sync + Send) -> Img {
+        self.d.par_chunks_mut(4096).for_each(|r| simd(|| r.iter_mut().for_each(|v| *v = f(*v))));
+        self
+    }
+
+    /// A new picture from every pixel's three channels.
+    pub fn map3(&self, f: impl Fn([f32; 3]) -> [f32; 3] + Sync) -> Img {
+        assert_eq!(self.c, 3);
+        let (mut o, s) = (Img::new(self.h, self.w, 3), self.stride().max(1));
+        o.d.par_chunks_mut(s).zip(self.d.par_chunks(s)).for_each(|(o, x)| simd(|| o.as_chunks_mut::<3>().0.iter_mut().zip(x.as_chunks::<3>().0).for_each(|(o, x)| *o = f(*x))));
+        o
+    }
+
+    /// The same without a second picture in memory.
+    pub fn change3(mut self, f: impl Fn([f32; 3]) -> [f32; 3] + Sync) -> Img {
+        assert_eq!(self.c, 3);
+        let s = self.stride().max(1);
+        self.d.par_chunks_mut(s).for_each(|r| simd(|| r.as_chunks_mut::<3>().0.iter_mut().for_each(|p| *p = f(*p))));
+        self
     }
 
     /// Runs f on every pixel's channels, in parallel.
     pub fn each_px(&mut self, f: impl Fn(&mut [f32]) + Sync + Send) {
         let s = self.stride().max(1);
         let c = self.c;
-        self.d.par_chunks_mut(s).for_each(|r| r.chunks_exact_mut(c).for_each(&f));
+        self.d.par_chunks_mut(s).for_each(|r| simd(|| if c == 3 { r.chunks_exact_mut(3).for_each(&f) } else { r.chunks_exact_mut(c).for_each(&f) }));
     }
 
     pub fn crop(&self, y0: usize, x0: usize, h: usize, w: usize) -> Img {

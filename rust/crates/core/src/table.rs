@@ -11,19 +11,14 @@ pub struct Table {
 }
 
 impl Table {
-    #[inline]
+    #[inline(always)]
     pub fn at(&self, x: f32) -> f32 {
-        let t = (x as f64 - self.x0) / self.step;
         let n = self.v.len();
-        if !(t > 0.0) {
-            self.v[0]
-        } else if t >= (n - 1) as f64 {
-            self.v[n - 1]
-        } else {
-            let k = t as usize;
-            let f = t - k as f64;
-            (self.v[k] as f64 + f * (self.v[k + 1] as f64 - self.v[k] as f64)) as f32
-        }
+        // not a number reads as the first value
+        let t = ((x as f64 - self.x0) / self.step).max(0.0).min((n - 1) as f64);
+        let k = (t as usize).min(n - 2);
+        let (a, b) = (self.v[k] as f64, self.v[k + 1] as f64);
+        (a + (t - k as f64) * (b - a)) as f32
     }
 }
 
@@ -65,14 +60,14 @@ pub struct Lut3 {
 
 impl Lut3 {
     /// Trilinear lookup.
-    #[inline]
+    #[inline(always)]
     pub fn at(&self, p: [f32; 3]) -> [f32; 3] {
         let k = (self.n - 1) as f32 / (self.hi - self.lo);
         self.at_grid(p.map(|v| (v.clamp(self.lo, self.hi) - self.lo) * k))
     }
 
     /// Trilinear lookup at a position in grid steps (0..=n-1).
-    #[inline]
+    #[inline(always)]
     pub fn at_grid(&self, t: [f32; 3]) -> [f32; 3] {
         let n = self.n;
         let i = t.map(|v| (v as usize).min(n - 2));
@@ -89,8 +84,6 @@ impl Lut3 {
     }
 
     pub fn apply(&self, x: &Img) -> Img {
-        let mut o = x.clone();
-        o.each_px(|p| p.copy_from_slice(&self.at([p[0], p[1], p[2]])));
-        o
+        x.map3(|p| self.at(p))
     }
 }

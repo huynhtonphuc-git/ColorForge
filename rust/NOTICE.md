@@ -1,4 +1,4 @@
-# ColorForge 3: notices
+# ColorForge 2.0 (Rust): notices
 
 ColorForge is published for research use only, under the PolyForm Noncommercial License 1.0.0 (`LICENSE.txt` in a download, `../LICENSE` in the source). These parts keep their own terms; their texts are in `licences/`.
 

@@ -174,7 +174,7 @@ input[type=range]{width:100%;accent-color:var(--cine);margin:0 0 12px}
 const $=id=>document.getElementById(id), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S={},gen=-1,sel=null,fmt='jpeg',curPath=null,built=false,modPosted=false,busyStart=0,what='';
+let S={},gen=-1,sel=null,fmt='jpeg',curPath=null,built=false,modPosted=false,busyStart=0,what='',acted=0;
 const opts={strength:1,tonal:'auto',n_film:2,denoise:'auto',lens:true};
 const photo=()=>S.cine&&S.cine.photo;
 const look=()=>photo()&&photo().looks.find(l=>l.id===sel);
@@ -204,7 +204,7 @@ function buildStatic(){const c=S.cine;Object.assign(opts,c.defaults);
   paintParts();paintOpts()}
 function paintParts(){$('parts').innerHTML='';S.cine.models.forEach(m=>{$('parts').append(el('li','',`<span class="lamp ${m.ok?'ok':'err'}"></span><span>${esc(m.name)}</span><small>${esc(m.role)}</small>`+(m.ok?'':`<small class="miss">Missing file <code>${esc(m.file)}</code>: ${esc(m.missing)}.</small>`)))})}
 $('str').oninput=()=>{opts.strength=$('str').value/100;paintOpts()};
-$('rerun').onclick=()=>{if(!photo()||S.busy)return;what='looks';keepSel=true;post('/api/cine/preview',opts);S.busy=true;showBusy()};
+$('rerun').onclick=()=>{if(!photo()||S.busy)return;what='looks';keepSel=true;post('/api/cine/preview',opts);S.busy=true;acted=Date.now();showBusy()};
 
 // ---- looks
 function select(id){sel=id;const l=look();if(!l)return;[...$('tiles').children].forEach(t=>{const on=+t.dataset.id===id;t.classList.toggle('on',on);t.setAttribute('aria-checked',on)});
@@ -221,34 +221,37 @@ let keepSel=false;
 function paintTags(){const p=photo();if(!p)return;[...$('tiles').children].forEach(t=>{const tags=t.querySelector('.tags'),r=p.renders[t.dataset.id];if(r&&!tags.querySelector('.done'))tags.append(el('span','tag done','rendered'))})}
 addEventListener('keydown',e=>{const p=photo();if(!p||e.target.tagName==='INPUT')return;const i=p.looks.findIndex(l=>l.id===sel);
   if(e.key==='ArrowRight'&&i<p.looks.length-1)select(p.looks[i+1].id);else if(e.key==='ArrowLeft'&&i>0)select(p.looks[i-1].id);else if(/^[1-9]$/.test(e.key)&&p.looks.find(l=>l.id===+e.key))select(+e.key)});
-$('render').onclick=()=>{if(!look()||S.busy)return;what='render';post('/api/cine/render',{look:sel,format:fmt,grade});S.busy=true;showBusy()};
+$('render').onclick=()=>{if(!look()||S.busy)return;what='render';post('/api/cine/render',{look:sel,format:fmt,grade});S.busy=true;acted=Date.now();showBusy()};
 
 // ---- files
 async function buildStrip(){const files=await (await fetch('/api/files')).json();const reel=$('reel');reel.innerHTML='';let g=null;
   files.forEach(f=>{if(f.group!==g){g=f.group;reel.append(el('div','gap',g))}
     const d=el('button','fr',`<img loading="lazy" alt="" draggable="false" src="/api/thumb?path=${encodeURIComponent(f.path)}" onerror="this.remove()"><span>${esc(f.name)}</span>`);d.title=f.name+' · '+f.mb+' MB';d.dataset.path=f.path;d.onclick=()=>openPath(f.path);reel.append(d)});mark(curPath)}
 function mark(p){document.querySelectorAll('.fr').forEach(f=>f.classList.toggle('on',f.dataset.path===p))}
-function openPath(p){if(S.busy||(p===curPath&&photo()))return;curPath=p;what='open';post('/api/open',{path:p,physics:opts,purge:true});S.busy=true;mark(p);showBusy()}
+function openPath(p){if(S.busy||(p===curPath&&photo()))return;curPath=p;what='open';post('/api/open',{path:p,physics:opts,purge:true});S.busy=true;acted=Date.now();mark(p);showBusy()}
 $('browse').onclick=()=>post('/api/browse').then(r=>r.json()).then(r=>{if(r.path)buildStrip().then(()=>openPath(r.path))});
 const st=$('stage');['dragenter','dragover'].forEach(n=>st.addEventListener(n,e=>{e.preventDefault();$('app').classList.add('drag')}));st.addEventListener('dragleave',e=>{if(e.target===st)$('app').classList.remove('drag')});
-st.addEventListener('drop',async e=>{e.preventDefault();$('app').classList.remove('drag');const f=e.dataTransfer.files[0];if(!f||S.busy)return;what='open';S.busy=true;showBusy();const r=await (await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();curPath=r.path;buildStrip()});
+st.addEventListener('drop',async e=>{e.preventDefault();$('app').classList.remove('drag');const f=e.dataTransfer.files[0];if(!f||S.busy)return;what='open';S.busy=true;acted=Date.now();showBusy();const r=await (await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();curPath=r.path;buildStrip()});
 
 // ---- state
-function showBusy(){$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('render').disabled=true;$('rerun').disabled=true}
+function showBusy(){$('work').hidden=false;if(!busyStart){busyStart=Date.now();$('workMsg').textContent='Working';$('workTime').textContent=''}$('render').disabled=true;$('rerun').disabled=true}
 function renderInput(){const c=S.capture,p=photo();if(!c||!p){if(S.file&&S.busy)$('inputInfo').innerHTML=`<p class="note">${esc(S.file)}</p>`;return}
   const x=p.exposure||{},rows=[['Source',[c.make,c.model].filter(Boolean).join(' ')||'unknown'],['Type',p.kind||'image'],['Size',`${c.width} × ${c.height}`]];
   if(x.iso)rows.push(['Shot',`ISO ${x.iso}`+(x.exposure_s?` · ${x.exposure_s>=1?x.exposure_s+' s':'1/'+Math.round(1/x.exposure_s)+' s'}`:'')+(x.fnumber?` · f/${x.fnumber}`:'')]);
   rows.push(['Light level',p.ev100!=null?`EV ${p.ev100} at ISO 100`:'unknown']);
   $('inputInfo').innerHTML=`<dl class="facts">${rows.map(([a,b])=>`<dt>${a}</dt><dd title="${esc(b)}">${esc(b)}</dd>`).join('')}</dl>`+(p.ev100==null?'<p class="note">No exposure data in this file, so the engine guesses day or night from the picture. Set Light below if it guesses wrong.</p>':'')}
 async function tick(){
-  try{const n=await (await fetch('/api/state')).json();S=n;const mine='cineforge';
+  try{const n=await (await fetch('/api/state')).json();
+    // the answer may be older than the click
+    if(acted&&Date.now()-acted<1500&&!n.busy&&!n.error&&n.generation===S.generation){n.busy=true;n.message=""}else acted=0;
+    S=n;const mine='cineforge';
     if(n.ready&&n.module!==mine&&!modPosted){modPosted=true;post('/api/module',{id:mine})}
     if(!built&&n.module===mine&&n.cine&&!n.busy){built=true;buildStatic();buildStrip()}
     $('devLamp').className='lamp '+(S.error?'err':S.ready&&built?'ok':'run');
     if(!built){$('devName').textContent=n.ready?'loading CineForge':'starting';$('work').hidden=false;if(!busyStart)busyStart=Date.now();$('workMsg').textContent=n.ready?(n.message||'Loading CineForge'):'Warming up the engines';$('workTime').textContent=Math.round((Date.now()-busyStart)/1000)+' s';
       if(n.error){$('toast').hidden=false;$('toast').textContent=n.error}setTimeout(tick,400);return}
-    $('devName').textContent='CPU · OpenVINO';
-    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';const secs=Math.round((Date.now()-busyStart)/1000),usual=what==='render'?(look()&&look().depth?'usually 30 to 40 s':'usually 15 to 20 s'):'usually 11 to 20 s';$('workTime').textContent=`${secs} s · ${usual}`}
+    $('devName').textContent='CPU';
+    if(S.busy){showBusy();$('workMsg').textContent=S.message||'Working';const secs=Math.round((Date.now()-busyStart)/1000),usual='usually 5 to 20 s';$('workTime').textContent=`${secs} s · ${usual}`}
     else{$('work').hidden=true;busyStart=0}
     $('toast').hidden=!S.error;$('toast').textContent=S.error||'';
     if(S.error&&!photo()&&!S.busy){$('pair').hidden=true;$('tiles').hidden=true;$('empty').hidden=false;$('emptyT').textContent='This file could not be read';$('emptyP').textContent='Pick another frame from the strip below, or drop one here';curPath=null;mark(null)}

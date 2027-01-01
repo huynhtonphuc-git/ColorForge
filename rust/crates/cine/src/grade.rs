@@ -1,6 +1,7 @@
 //! The fixed stack of operators that turns scene light into a look. Looks change its parameters, never its order:
 //! exposure, white balance, contrast, shadows and highlights placed by region, local contrast; then in Oklab the hue curves, palette,
 //! lights against ambient, washes, chroma and depth; then the display curve.
+use cf_core::fast::Fast;
 use crate::color::*;
 use cf_core::{color::V3, morph, ops, Img};
 use rayon::prelude::*;
@@ -145,22 +146,22 @@ fn light_mask(c: f64, stops: f64) -> f64 {
 /// Skin-like by hue, chroma and lightness; also catches wood and sand.
 pub fn skin_like([l, a, b]: V3) -> f64 {
     let band = |x: f64, lo: f64, hi: f64| { let e = (hi - lo) * 0.25; smooth(x, lo, lo + e) * (1.0 - smooth(x, hi - e, hi)) };
-    band(hue(a, b), 20.0, 80.0) * band(a.hypot(b), 0.03, 0.18) * band(l, 0.3, 0.92)
+    band(hue(a, b), 20.0, 80.0) * band(a.qhypot(b), 0.03, 0.18) * band(l, 0.3, 0.92)
 }
 
 pub fn skin_not_light(lab: V3, stops: f64) -> f64 {
-    skin_like(lab) * (1.0 - light_mask(lab[1].hypot(lab[2]), stops))
+    skin_like(lab) * (1.0 - light_mask(lab[1].qhypot(lab[2]), stops))
 }
 
-fn polar([l, a, b]: V3) -> V3 { [l, a.hypot(b), hue(a, b)] }
-fn flat([l, c, h]: V3) -> V3 { let (s, k) = h.to_radians().sin_cos(); [l, c * k, c * s] }
+fn polar([l, a, b]: V3) -> V3 { [l, a.qhypot(b), hue(a, b)] }
+fn flat([l, c, h]: V3) -> V3 { let (s, k) = cf_core::fast::wide::sin_cos_deg(h); [l, c * k, c * s] }
 
 /// Hues gathered toward a palette, and what stays off it greyed. A hue far from every anchor is never carried across the wheel.
 fn palette([l, c, h]: V3, anchors: &[f64], pull: f64, off: f64, sigma: f64, reach: f64) -> V3 {
     let (mut sw, mut sd, mut near) = (0.0, 0.0, f64::INFINITY);
     for a in anchors {
         let d = turn(*a, h);
-        let w = (-0.5 * (d / sigma).powi(2)).exp() + 1e-6;
+        let w = (-0.5 * (d / sigma).powi(2)).qexp() + 1e-6;
         sw += w;
         sd += w * d;
         near = near.min(d.abs());
@@ -185,7 +186,7 @@ struct Colour<'a> {
 
 type V2 = [f64; 2];
 
-fn vec2((h, c): Wash) -> V2 { let (s, k) = h.to_radians().sin_cos(); [c * k, c * s] }
+fn vec2((h, c): Wash) -> V2 { let (s, k) = cf_core::fast::wide::sin_cos_deg(h); [c * k, c * s] }
 
 impl Colour<'_> {
     fn new(p: &Params) -> Colour<'_> {
@@ -203,11 +204,11 @@ impl Colour<'_> {
             (ease((p.depth_subject - n) / p.depth_subject.max(1e-3)), ease((n - p.depth_subject) / (1.0 - p.depth_subject).max(1e-3)))
         });
         if let Some((far, fg)) = plane {
-            let k = (-(p.depth_ev * far + p.depth_fg_ev * fg)).exp2();
+            let k = (-(p.depth_ev * far + p.depth_fg_ev * fg)).qexp2();
             x = x.map(|v| v * k);
         }
         let lab0 = to_lab(x);
-        let stops = (luma(x).max(1e-9) / p.pivot).log2();
+        let stops = (luma(x).max(1e-9) / p.pivot).qlog2();
         let z = zones(stops);
         let [l, c0, h0] = polar(lab0);
 
@@ -239,14 +240,14 @@ impl Colour<'_> {
         }
 
         // strength of colour; strong colours darken a little
-        let c1 = o[1].hypot(o[2]);
+        let c1 = o[1].qhypot(o[2]);
         let mut c2 = c1 * p.chroma;
-        if p.chroma_knee > 0.0 { c2 = p.chroma_knee * (c2 / p.chroma_knee).tanh() }
+        if p.chroma_knee > 0.0 { c2 = p.chroma_knee * (c2 / p.chroma_knee).qtanh() }
         let k = c2 / c1.max(1e-9) * (1.0 - p.sat_shadows * (1.0 - smooth(stops, -6.0, -2.0)) - p.sat_highlights * smooth(stops, 1.0, 3.5));
         o = [l * (1.0 - p.density * c2), o[1] * k, o[2] * k];
 
         if p.light_keep > 0.0 {
-            let (m, c) = (light_mask(c0, stops) * p.light_keep, o[1].hypot(o[2]));
+            let (m, c) = (light_mask(c0, stops) * p.light_keep, o[1].qhypot(o[2]));
             (1..3).for_each(|i| o[i] += (lab0[i] / c0.max(1e-9) * c - o[i]) * m);
         }
         if let Some((far, fg)) = plane {
@@ -280,7 +281,7 @@ fn guided(guide: &Img, src: Option<&Img>, radius: f64, eps: f32) -> Img {
     let (h, w) = size(guide.h, guide.w, 640.0);
     let g = ops::resize_area(guide, h, w);
     let s = src.map_or_else(|| g.clone(), |s| ops::resize_linear(s, h, w));
-    let r = (radius * (h as f64).hypot(w as f64)).round_ties_even().max(1.0) as usize;
+    let r = (radius * (h as f64).qhypot(w as f64)).round_ties_even().max(1.0) as usize;
     let (mi, mp) = (boxes(&g, r), boxes(&s, r));
     let cov = zip(&boxes(&zip(&g, &s, |a, b| a * b), r), &zip(&mi, &mp, |a, b| a * b), |a, b| a - b);
     let var = zip(&boxes(&zip(&g, &g, |a, b| a * b), r), &mi, |a, b| a - b * b);
@@ -291,7 +292,7 @@ fn guided(guide: &Img, src: Option<&Img>, radius: f64, eps: f32) -> Img {
 }
 
 fn log_y(x: &Img, pivot: f64, floor: f64) -> Img {
-    Img { h: x.h, w: x.w, c: 1, d: x.d.par_chunks_exact(3).with_min_len(1024).map(|p| (luma(px(p)).max(floor) / pivot).log2() as f32).collect() }
+    Img { h: x.h, w: x.w, c: 1, d: x.d.par_chunks_exact(3).with_min_len(1024).map(|p| (luma(px(p)).max(floor) / pivot).qlog2() as f32).collect() }
 }
 
 pub fn px(p: &[f32]) -> V3 { [p[0] as f64, p[1] as f64, p[2] as f64] }
@@ -308,10 +309,10 @@ fn gains(x: &mut Img, g: impl Fn(usize) -> f64 + Sync) {
 
 /// Exposure, white balance, contrast, zones and local contrast.
 fn tone(x: &mut Img, p: &Params) {
-    let k = p.slope.map(|s| s * p.exposure.exp2());
+    let k = p.slope.map(|s| s * p.exposure.qexp2());
     x.each_px(|q| {
         let v: V3 = std::array::from_fn(|i| q[i] as f64 * k[i]);
-        let g = if p.contrast == 1.0 { 1.0 } else { (luma(v).max(1e-9) / p.pivot).powf(p.contrast - 1.0) };
+        let g = if p.contrast == 1.0 { 1.0 } else { (luma(v).max(1e-9) / p.pivot).qpow(p.contrast - 1.0) };
         (0..3).for_each(|i| q[i] = (v[i] * g) as f32);
     });
     let (moved, local) = (p.shadows_ev != 0.0 || p.highlights_ev != 0.0, p.local_contrast != 1.0);
@@ -323,13 +324,13 @@ fn tone(x: &mut Img, p: &Params) {
         gains(x, |i| {
             let s = ly.d[i] as f64;
             let s = base.as_ref().map_or(s, |b| s + p.local_tone * (b.d[i] as f64 - s));
-            (sh * smooth(-s / 4.0, 0.0, 1.0) + hi * smooth(s / 4.0, 0.0, 1.0)).exp2()
+            (sh * smooth(-s / 4.0, 0.0, 1.0) + hi * smooth(s / 4.0, 0.0, 1.0)).qexp2()
         });
     }
     if local {
         let ly = if moved { log_y(x, p.pivot, 1e-9) } else { ly };
         let base = if moved { guided(&ly, None, 0.03, 0.25) } else { base.unwrap() };
-        gains(x, |i| ((p.local_contrast - 1.0) * (ly.d[i] - base.d[i]) as f64).clamp(-1.5, 1.5).exp2());
+        gains(x, |i| ((p.local_contrast - 1.0) * (ly.d[i] - base.d[i]) as f64).clamp(-1.5, 1.5).qexp2());
     }
 }
 
@@ -359,7 +360,7 @@ impl Curve2 {
     pub fn new(d: &Display) -> Curve2 {
         let m1 = 0.5 * (1.0 + (1.0 + 4.0 * FLARE).sqrt());
         let r = d.peak_in / m1;
-        let at = |w: f64| { let c = Curve2 { g: d.contrast, peak: f64::INFINITY, s: w * m1, m: m1 / (r / (r + w)).powf(d.contrast) }; (c.at(0.18), c) };
+        let at = |w: f64| { let c = Curve2 { g: d.contrast, peak: f64::INFINITY, s: w * m1, m: m1 / (r / (r + w)).qpow(d.contrast) }; (c.at(0.18), c) };
         let (mut lo, mut hi) = (1e-6f64, 1e4f64);
         for _ in 0..80 {
             let mid = (lo * hi).sqrt();
@@ -371,7 +372,7 @@ impl Curve2 {
     /// Scene luminance to display light 0..1.
     pub fn at(&self, x: f64) -> f64 {
         let x = x.max(0.0).min(self.peak);
-        let f = self.m * (x / (x + self.s)).powf(self.g);
+        let f = self.m * (x / (x + self.s)).qpow(self.g);
         (f * f / (f + FLARE)).min(1.0)
     }
 }

@@ -20,7 +20,7 @@ for p in rows:
     for f in files:
         t = f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip(); texts.setdefault(hashlib.sha1(" ".join(t.split()).encode()).hexdigest(), [t, []])[1].append(f"{p['name']} {p['version']}")
 with open(OUT / "libraries.txt", "w", encoding="utf-8", newline="\n") as f:
-    f.write("Libraries inside ColorForge 3 and their licences. Source code of each: https://crates.io/crates/<name>\n\n")
+    f.write("Libraries inside ColorForge 2.0 (Rust) and their licences. Source code of each: https://crates.io/crates/<name>\n\n")
     f.writelines(f"{p['name']} {p['version']}  {p['license'] or p['license_file']}  {p['repository'] or ''}\n" for p in rows)
     for t, who in texts.values():
         f.write("\n" + "=" * 100 + "\n" + ", ".join(who) + "\n" + "=" * 100 + "\n" + t + "\n")

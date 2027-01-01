@@ -1,4 +1,5 @@
 //! One frame from scan densities to a positive, at preview size, full size or any part of it.
+use cf_core::fast::Fast;
 use crate::atc::{self, Levels, Model, Noise, Place};
 use crate::film::{is_cinema_cross, Data, Inverter};
 use crate::roll::{add, grey_line, reanchor, Grey, Kind, Roll};
@@ -95,7 +96,7 @@ fn chroma_clean(d: &Img) -> Img {
             let b = pair(&mp, &pair(&a, m, &|a, b| a * b), &|a, b| a - b);
             pair(&pair(&mean(&a, *r), &i, &|a, b| a * b), &mean(&b, *r), &|a, b| a + b)
         }).collect();
-        o.d.par_iter_mut().skip(c).step_by(3).enumerate().for_each(|(k, v)| { let w = (-y.d[k].max(0.0) / 0.14).exp(); *v = y.d[k] + (1.0 - w) * f[0].d[k] + w * f[1].d[k] });
+        o.d.par_iter_mut().skip(c).step_by(3).enumerate().for_each(|(k, v)| { let w = (-y.d[k].max(0.0) / 0.14).qexp(); *v = y.d[k] + (1.0 - w) * f[0].d[k] + w * f[1].d[k] });
     }
     o
 }
@@ -129,7 +130,7 @@ impl Positive {
         let grey = grey_line(roll, gamma);
         if kind == Kind::Slide {
             let clear = if roll.kind == Kind::Slide { roll.slide_clear } else { [0.0; 3] };
-            add(&mut d, std::array::from_fn(|c| -(base.base_t[c].max(1e-6).log10() + clear[c]) as f32));
+            add(&mut d, std::array::from_fn(|c| -(base.base_t[c].max(1e-6).qlog10() + clear[c]) as f32));
         } else if !base.measured && kind.is_colour() {
             reanchor(&mut d, base.base_t, roll.base_t);
             add(&mut d, roll.d_min.map(|v| -v as f32));
@@ -211,7 +212,7 @@ impl Positive {
         let Way::Plain(m) = &self.way else { unreachable!() };
         let mut e = self.tri.separate(d, self.strength);
         if self.tri.kind == Kind::Slide {
-            e.d.par_iter_mut().for_each(|v| *v = 10f32.powf(-v.min(4.0)));
+            e.d.par_iter_mut().for_each(|v| *v = cf_core::fast::exp10(-v.min(4.0)));
             adjust(&mut e, adj, 1.0);
             return e.map(|v| v.clamp(0.0, 1.0));
         }
@@ -240,15 +241,15 @@ fn mono(mut e: Img) -> Img {
 /// Print exposure, printer lights and grading, in scene exposure about mid grey.
 fn adjust(h: &mut Img, adj: &Value, ev: f64) {
     let n = |k: &str| adj[k].as_f64().filter(|v| v.is_finite()).unwrap_or(0.0);
-    let gain: V3 = ["red", "green", "blue"].map(|k| 2f64.powf(-n("print_ev")) * 10f64.powf(-0.025 * n(k)));
+    let gain: V3 = ["red", "green", "blue"].map(|k| cf_core::fast::wide::exp2(-n("print_ev")) * cf_core::fast::wide::exp10(-0.025 * n(k)));
     let g = Grade::read(adj);
     if g == Grade::default() {
         if gain != [1.0; 3] { h.each_px(|p| (0..3).for_each(|c| p[c] *= gain[c] as f32)) }
         return;
     }
     h.each_px(|p| {
-        let x: V3 = std::array::from_fn(|c| -(p[c] as f64 * gain[c] * ev / MID).max(1e-6).log10());
+        let x: V3 = std::array::from_fn(|c| -(p[c] as f64 * gain[c] * ev / MID).max(1e-6).qlog10());
         let o = g.apply(x, [0.0; 3]);
-        (0..3).for_each(|c| p[c] = (10f64.powf(-o[c]) * MID / ev) as f32);
+        (0..3).for_each(|c| p[c] = (cf_core::fast::wide::exp10(-o[c]) * MID / ev) as f32);
     });
 }

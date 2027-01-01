@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "3.0.0"
+version = "2.0.0"
 edition = "2021"
 license-file = "../LICENSE"
 publish = false
@@ -17,3 +17,16 @@ codegen-units = 4
 [profile.dev]
 opt-level = 3
 debug = "line-tables-only"
+
+# For the sampling profiler of cf-bench (tools/hot.py)
+[profile.prof]
+inherits = "release"
+debug = "line-tables-only"
+strip = "none"
+
+# builds fast, for trying things out
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true

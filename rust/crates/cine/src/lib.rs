@@ -9,6 +9,7 @@ mod plan;
 mod stats;
 pub mod vision;
 
+use cf_core::fast::Fast;
 use cf_core::{wheels::Wheels, Img};
 pub use grade::{to8, Params};
 pub use look::Spec;
@@ -71,7 +72,7 @@ pub struct Preview {
 
 /// Scene light from the exposure, EV at ISO 100.
 pub fn ev100(fnumber: f64, seconds: f64, iso: f64) -> Option<f64> {
-    Some((fnumber * fnumber / seconds).log2() - (iso / 100.0).log2()).filter(|v| v.is_finite())
+    Some((fnumber * fnumber / seconds).qlog2() - (iso / 100.0).qlog2()).filter(|v| v.is_finite())
 }
 
 impl Engine {
@@ -167,15 +168,15 @@ impl Grade {
         let wb = [ev + 0.005 * (temp + 0.5 * tint), ev - 0.005 * tint, ev + 0.005 * (0.5 * tint - temp)];
         let lift = [hi, mid, sh].map(|v| 0.0075 * v);
         x.each_px(|p| {
-            for (v, w) in p.iter_mut().zip(wb) { *v = ((color::eotf(*v as f64).max(1e-6) / 0.18).log2().max(-12.0)) as f32 + w }
+            for (v, w) in p.iter_mut().zip(wb) { *v = ((color::eotf(*v as f64).max(1e-6) / 0.18).qlog2().max(-12.0)) as f32 + w }
             let y = (p[0] + p[1] + p[2]) / 3.0;
-            let d = y * 0.005 * contrast + ZONES.iter().zip(lift).map(|((c, w), k)| if k == 0.0 { 0.0 } else { (-0.5 * ((y - c) / w).powi(2)).exp() * k }).sum::<f32>();
+            let d = y * 0.005 * contrast + ZONES.iter().zip(lift).map(|((c, w), k)| if k == 0.0 { 0.0 } else { (-0.5 * ((y - c) / w).powi(2)).qexp() * k }).sum::<f32>();
             p.iter_mut().for_each(|v| *v += d);
         });
         if self.wheels.0.iter().any(|w| w.1 != 0.0) { *x = self.wheels.apply(x, 0.0, ZONES, 0.35) }
         x.each_px(|p| {
             let m = (p[0] + p[1] + p[2]) / 3.0;
-            p.iter_mut().for_each(|v| *v = color::oetf((0.18 * ((m + (*v - m) * (1.0 + sat / 100.0)) as f64).exp2()).clamp(0.0, 1.0)) as f32);
+            p.iter_mut().for_each(|v| *v = color::oetf((0.18 * ((m + (*v - m) * (1.0 + sat / 100.0)) as f64).qexp2()).clamp(0.0, 1.0)) as f32);
         });
     }
 }

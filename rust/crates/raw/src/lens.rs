@@ -1,4 +1,5 @@
 //! Lens correction from the Lensfun database: vignetting, distortion and colour fringing, in linear camera RGB.
+use cf_core::fast::Fast;
 use cf_core::ops::remap_lanczos4;
 use cf_core::Img;
 use lensfun::{Camera, Database, Lens, Modifier};
@@ -91,10 +92,10 @@ fn auto_scale(m: &Modifier, w: usize, h: usize, fringing: bool) -> f64 {
     let (hw, hh) = (w as f64 / 2.0, h as f64 / 2.0);
     let a = hh.atan2(hw);
     use std::f64::consts::PI;
-    let pts = [(0.0, hw), (a, hw.hypot(hh)), (PI / 2.0, hh), (PI - a, hw.hypot(hh)), (PI, hw), (PI + a, hw.hypot(hh)), (1.5 * PI, hh), (-a, hw.hypot(hh))];
+    let pts = [(0.0, hw), (a, hw.qhypot(hh)), (PI / 2.0, hh), (PI - a, hw.qhypot(hh)), (PI, hw), (PI + a, hw.qhypot(hh)), (1.5 * PI, hh), (-a, hw.qhypot(hh))];
     let mut best = 0.01f64;
     for (t, d) in pts {
-        let at = |r: f64| { let mut p = [0f32; 2]; m.apply_geometry_distortion((cx + r * t.cos()) as f32, (cy + r * t.sin()) as f32, 1, 1, &mut p); (p[0] as f64 - cx).hypot(p[1] as f64 - cy) };
+        let at = |r: f64| { let mut p = [0f32; 2]; m.apply_geometry_distortion((cx + r * t.cos()) as f32, (cy + r * t.sin()) as f32, 1, 1, &mut p); (p[0] as f64 - cx).qhypot(p[1] as f64 - cy) };
         // the radius whose source lies on the frame's edge, by secant steps
         let (mut r, step) = (d, d * 0.005);
         for _ in 0..40 {
@@ -135,7 +136,7 @@ pub fn correct(mut img: Img, info: &Info) -> (Img, Value) {
     }
     let k = if geo { 1.0 / auto_scale(&m, w, h, tca) } else { 1.0 };
     let (cx, cy) = ((w - 1) as f64 / 2.0, (h - 1) as f64 / 2.0);
-    let at = |c: usize, y: usize, x: usize| -> (f32, f32) {
+    let at = |y: usize, x: usize| -> [[f64; 2]; 3] {
         let mut p = [(cx + (x as f64 - cx) * k) as f32, (cy + (y as f64 - cy) * k) as f32];
         if geo {
             let q = p;
@@ -144,15 +145,12 @@ pub fn correct(mut img: Img, info: &Info) -> (Img, Value) {
         if tca {
             let mut q = [0f32; 6];
             m.apply_subpixel_distortion(p[0], p[1], 1, 1, &mut q);
-            return (q[c * 2], q[c * 2 + 1]);
+            return std::array::from_fn(|c| [q[c * 2] as f64, q[c * 2 + 1] as f64]);
         }
-        (p[0], p[1])
+        [p.map(|v| v as f64); 3]
     };
-    let mut moved: Vec<f32> = (0..h).step_by(16).flat_map(|y| (0..w).step_by(16).map(move |x| (y, x))).map(|(y, x)| { let (a, b) = at(1, y, x); (a - x as f32).abs().max((b - y as f32).abs()) }).collect();
+    let mut moved: Vec<f32> = (0..h).step_by(16).flat_map(|y| (0..w).step_by(16).map(move |x| (y, x))).map(|(y, x)| { let p = at(y, x)[1]; (p[0] - x as f64).abs().max((p[1] - y as f64).abs()) as f32 }).collect();
     moved.sort_by(f32::total_cmp);
-    for c in 0..3 {
-        let p = remap_lanczos4(&img.plane(c), |y, x| at(c, y, x));
-        img.set_plane(c, &p);
-    }
+    img = remap_lanczos4(&img, at);
     (img, json!({"applied": true, "lens": name, "vignetting": vig, "geometry": true, "largest_shift_px": moved[(moved.len() as f64 * 0.999) as usize]}))
 }

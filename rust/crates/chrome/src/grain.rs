@@ -1,4 +1,5 @@
 //! Dye-cloud grain that reads the data sheet's RMS granularity through a 48 um aperture at any pixel pitch.
+use cf_core::fast::Fast;
 use crate::stock::{inverse, Common, Stock, WAVES};
 use cf_core::{grain::*, rng::Rng, Img};
 use rayon::prelude::*;
@@ -7,7 +8,7 @@ const LAYER_CORR: f64 = 0.15;
 
 /// Dye amounts of a neutral at gross visual density 1.0, and the visual density's slope per dye there.
 fn iso_reference(st: &Stock, c: &Common) -> ([f64; 3], [f64; 3]) {
-    let vis = |a: [f64; 3]| -st.spectrum(a, 1.0).iter().take(WAVES).zip(&c.visual).map(|(d, v)| 10f64.powf(-d) * v).sum::<f64>().max(1e-12).log10();
+    let vis = |a: [f64; 3]| -st.spectrum(a, 1.0).iter().take(WAVES).zip(&c.visual).map(|(d, v)| cf_core::fast::wide::exp10(-d) * v).sum::<f64>().max(1e-12).qlog10();
     let v: Vec<f64> = (0..st.loge.len()).map(|i| vis([st.amounts[0][i], st.amounts[1][i], st.amounts[2][i]])).collect();
     let a: [f64; 3] = std::array::from_fn(|k| inverse(1.0, &st.amounts[k], &v));
     let v0 = vis(a);
@@ -49,7 +50,7 @@ pub fn apply(st: &Stock, common: &Common, log_h: &Img, pitch: f64, cloud_um: f64
                 let q = (s / a / 3.0).min(0.55);
                 let n = if q >= 0.02 {
                     let q2 = q * q;
-                    ((q * n).exp() - (0.5 * q2).exp()) / ((q2.exp() - 1.0) * q2.exp()).sqrt()
+                    ((q * n).qexp() - (0.5 * q2).qexp()) / ((q2.qexp() - 1.0) * q2.qexp()).sqrt()
                 } else {
                     n + 0.5 * q * (n * n - 1.0)
                 };

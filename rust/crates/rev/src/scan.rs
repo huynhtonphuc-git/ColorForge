@@ -1,5 +1,6 @@
 //! A camera photo of film as a densitometer: what the light, its unevenness and the blank film read, so that every pixel becomes a
 //! density above film base. The roll is the reference: a frame of blank film, frames of the bare light, or its sprocket holes.
+use cf_core::fast::Fast;
 use crate::frame;
 use cf_core::cfb::{self, Cfb};
 use cf_core::color::V3;
@@ -51,7 +52,7 @@ fn green(x: &Img) -> Img {
 }
 
 fn logs(x: &Img) -> Img {
-    x.map(|v| v.max(1e-6).log10())
+    x.map(|v| v.max(1e-6).qlog10())
 }
 
 fn std(v: &[f32]) -> f64 {
@@ -114,7 +115,7 @@ pub enum Field {
 impl Field {
     fn rows(&self, h: usize, w: usize) -> Box<dyn Fn(usize) -> Vec<[f32; 3]> + Sync + '_> {
         match self {
-            Field::Poly(k) => Box::new(move |y| (0..w).map(|x| [terms(unit(x, w), unit(y, h)).iter().zip(k).map(|(a, b)| a * b).sum::<f64>().exp() as f32; 3]).collect()),
+            Field::Poly(k) => Box::new(move |y| (0..w).map(|x| [terms(unit(x, w), unit(y, h)).iter().zip(k).map(|(a, b)| a * b).sum::<f64>().qexp() as f32; 3]).collect()),
             Field::Flat(f) => {
                 let at = move |i: usize, n: usize, t: usize| { let v = ((i as f64 + 0.5) * n as f64 / t as f64 - 0.5).clamp(0.0, (n - 1) as f64); let j = (v as usize).min(n.saturating_sub(2)); (j, (j + 1).min(n - 1), (v - j as f64) as f32) };
                 let xs: Vec<_> = (0..w).map(|x| at(x, f.w, w)).collect();
@@ -149,7 +150,7 @@ impl Cal {
         let b: [f32; 3] = std::array::from_fn(|c| self.light[c] as f32 * self.base_t[c] as f32);
         let mut o = rgb.clone();
         let (rows, w) = (self.field.rows(rgb.h, rgb.w), rgb.w * 3);
-        o.d.par_chunks_mut(w).enumerate().for_each(|(y, r)| r.chunks_exact_mut(3).zip(rows(y)).for_each(|(p, f)| (0..3).for_each(|c| p[c] = -(p[c].max(1e-6) / (b[c] * f[c])).log10())));
+        o.d.par_chunks_mut(w).enumerate().for_each(|(y, r)| r.chunks_exact_mut(3).zip(rows(y)).for_each(|(p, f)| (0..3).for_each(|c| p[c] = -(p[c].max(1e-6) / (b[c] * f[c])).qlog10())));
         o
     }
 }
@@ -176,14 +177,14 @@ fn by_holes(s: &Img, holes: &[Hole]) -> ByHoles {
     let span = |f: fn(&Hole) -> f64| { let v: Vec<f64> = holes.iter().map(f).collect(); v.iter().copied().fold(f64::MIN, f64::max) - v.iter().copied().fold(f64::MAX, f64::min) > 0.2 };
     let (sx, sy) = (span(|h| h.x), span(|h| h.y));
     let used: Vec<usize> = [sx, sy, sx, sx && sy].iter().enumerate().filter(|(_, v)| **v).map(|(i, _)| i).collect();
-    let b: Vec<f64> = (0..3 * n).map(|i| holes[i % n].rgb[i / n].max(1e-12).ln()).collect();
+    let b: Vec<f64> = (0..3 * n).map(|i| holes[i % n].rgb[i / n].max(1e-12).qln()).collect();
     let mut a: Vec<Vec<f64>> = (0..3).map(|c| (0..3 * n).map(|i| (i / n == c) as u8 as f64).collect()).collect();
     a.extend(used.iter().map(|&j| (0..3 * n).map(|i| terms(holes[i % n].x, holes[i % n].y)[j]).collect::<Vec<_>>()));
     let x = lstsq(a.clone(), &b);
     let rms = ((0..3 * n).map(|i| (a.iter().zip(&x).map(|(c, k)| c[i] * k).sum::<f64>() - b[i]).powi(2)).sum::<f64>() / (3 * n) as f64).sqrt();
     let mut field = [0.0; 4];
     used.iter().zip(&x[3..]).for_each(|(&j, v)| field[j] = *v);
-    let light = [x[0].exp(), x[1].exp(), x[2].exp()];
+    let light = [x[0].qexp(), x[1].qexp(), x[2].qexp()];
     // base and fog: the never exposed film in a ring around the holes
     let t = through(s, light, &Field::Poly(field));
     let m = ((s.h.max(s.w) as f64 * 0.012) as usize).max(3);
@@ -197,7 +198,7 @@ fn by_holes(s: &Img, holes: &[Hole]) -> ByHoles {
 fn clearest(t: &Img) -> Option<V3> {
     let m = ((t.h.max(t.w) as f64 * 0.012) as usize).max(3);
     let near = grow(&t.d.chunks_exact(3).map(|p| p[1] >= 0.6).collect::<Vec<_>>(), t.h, t.w, &Shape::rect(m, m));
-    let s: Vec<f32> = t.d.chunks_exact(3).map(|p| p.iter().map(|v| v.max(1e-6).log10()).sum()).collect();
+    let s: Vec<f32> = t.d.chunks_exact(3).map(|p| p.iter().map(|v| v.max(1e-6).qlog10()).sum()).collect();
     let mut film: Vec<bool> = near.iter().map(|v| !v).collect();
     let mut b = None;
     for _ in 0..2 {
@@ -256,7 +257,7 @@ fn flat_strength(s: &Img, flat: &Img) -> f64 {
     let s = fit_side(s, 300);
     let px = s.d.chunks_exact(3);
     let ok: Vec<bool> = px.clone().map(|p| p.iter().all(|v| *v > 1e-5)).collect();
-    let g: Vec<f32> = px.map(|p| p.iter().map(|v| v.max(1e-6).log10()).sum::<f32>() / 3.0).collect();
+    let g: Vec<f32> = px.map(|p| p.iter().map(|v| v.max(1e-6).qlog10()).sum::<f32>() / 3.0).collect();
     let m = if ok.iter().any(|v| *v) { percentile(&g.iter().zip(&ok).filter(|(_, o)| **o).map(|(v, _)| *v).collect::<Vec<_>>(), 50.0) as f32 } else { 0.0 };
     let g = Img { h: s.h, w: s.w, c: 1, d: g.iter().zip(&ok).map(|(v, o)| if *o { *v } else { m }).collect() };
     let sigma = 25.0 / 300.0 * s.h.max(s.w) as f64;
@@ -362,12 +363,12 @@ fn lights(all: &[Look]) -> Option<Lights> {
     let (on, films): (Vec<&Look>, Vec<&Look>) = all.iter().partition(|l| l.light);
     if on.is_empty() { return None }
     let shape: Vec<Vec<f64>> = on.iter().map(|l| {
-        let m = crate::tri::mean_img(&l.s400).map(|v| v.max(1e-6).log10());
+        let m = crate::tri::mean_img(&l.s400).map(|v| v.max(1e-6).qlog10());
         let v: Vec<f64> = middle(&gaussian(&m, m.h.max(m.w) as f64 * FLAT_SIGMA, Border::Reflect101), 6).d.iter().map(|&v| v as f64).collect();
         let a = v.iter().sum::<f64>() / v.len() as f64;
         v.iter().map(|v| v - a).collect()
     }).collect();
-    let level: Vec<V3> = on.iter().map(|l| { let p = pick(&l.s400.crop(l.s400.h / 2 - 10, l.s400.w / 2 - 10, 20, 20), |_| true); std::array::from_fn(|c| (p.iter().map(|p| p[c] as f64).sum::<f64>() / p.len() as f64 / l.exposure).max(1e-12).log10()) }).collect();
+    let level: Vec<V3> = on.iter().map(|l| { let p = pick(&l.s400.crop(l.s400.h / 2 - 10, l.s400.w / 2 - 10, 20, 20), |_| true); std::array::from_fn(|c| (p.iter().map(|p| p[c] as f64).sum::<f64>() / p.len() as f64 / l.exposure).max(1e-12).qlog10()) }).collect();
     let n = on.len();
     let same = |i: usize, j: usize| i == j || shape[i].len() == shape[j].len() && percentile(&shape[i].iter().zip(&shape[j]).map(|(a, b)| (a - b).abs() as f32).collect::<Vec<_>>(), 99.0) < LIGHT_AGREE && (0..3).all(|c| (level[i][c] - level[j][c]).abs() < LIGHT_AGREE);
     // the largest group that agrees, nearest to the pictures in the order of shooting
@@ -453,7 +454,7 @@ fn settings(all: &[Look]) -> Vec<Setting> {
             // scenes change and the light stays: the median over the roll is the light. Only its lopsided part is used, since the lens's
             // own fall-off belongs to the pictures
             let (h, w) = (plain[0].s400.h, plain[0].s400.w);
-            let m: Vec<Img> = plain.iter().map(|k| crate::tri::mean_img(&k.s400).map(|v| v.max(1e-6).ln())).collect();
+            let m: Vec<Img> = plain.iter().map(|k| crate::tri::mean_img(&k.s400).map(|v| v.max(1e-6).qln())).collect();
             let med: Vec<f64> = (0..h * w).into_par_iter().map(|i| median(&m.iter().map(|m| m.d[i] as f64).collect::<Vec<_>>())).collect();
             let at = |i: usize| terms(unit(i % w, w), unit(i / w, h));
             let mut a = vec![vec![1.0; h * w]];
@@ -497,7 +498,7 @@ impl Reference {
         let (h, w) = (s.h, s.w);
         let left = holder_left(s);
         let sh = if left > 0 && b.x0 > 0 { left as isize - b.x0 as isize } else { 0 };
-        let t = (exposure / b.exposure).log10() as f32;
+        let t = (exposure / b.exposure).qlog10() as f32;
         let mut m = shift_x(&b.log_b, sh, w).map(|v| v + t);
         if m.h != h { m = resize_linear(&m, h, w) }
         let (far, near) = (hole_mask(s, 0.022), hole_mask(s, 0.008));
@@ -505,7 +506,7 @@ impl Reference {
         off.d.iter_mut().zip(&m.d).for_each(|(a, b)| *a -= b);
         let ring = pick(&off, |i| far[i] && !near[i] && i % w >= left + 12);
         let trim = Some(med3(&ring)).filter(|t| ring.len() > 200 && t.iter().all(|v| v.abs() < BASE_TRIM)).unwrap_or_default();
-        m.each_px(|p| (0..3).for_each(|c| p[c] = 10f32.powf(p[c] + trim[c] as f32)));
+        m.each_px(|p| (0..3).for_each(|c| p[c] = cf_core::fast::exp10(p[c] + trim[c] as f32)));
         let c = pick(&m.crop(h / 2 - 4, w / 2 - 4, 9, 9), |_| true);
         let c: V3 = std::array::from_fn(|k| c.iter().map(|p| p[k] as f64).sum::<f64>() / c.len() as f64);
         let light = b.light.map(|v| v * exposure / b.exposure);
@@ -542,13 +543,13 @@ impl Reference {
         if let Some((o, base)) = own.and_then(|o| Some((o, o.base_t?))) {
             // what looks like holes can be bright picture: then the light read from them is far from the roll's
             let want = self.lights.as_ref().map(|l| l.per_s.map(|v| v * exposure)).or(set.map(|s| s.light));
-            if want.is_none_or(|w| (0..3).all(|c| (o.light[c] / w[c]).log10().abs() < LIGHT_TOL)) {
+            if want.is_none_or(|w| (0..3).all(|c| (o.light[c] / w[c]).qlog10().abs() < LIGHT_TOL)) {
                 return Ok(cal(o.light, base, Field::Poly(o.field), "this frame's sprocket holes and rebate".into()));
             }
         }
         if let Some(l) = &self.lights {
             let k = match fix { Fix::On => 1.0, Fix::Auto => l.strength, Fix::Off => 0.0 };
-            let field = if k > 0.0 { Field::Flat(l.flat.map(|v| v.powf(k as f32))) } else { Field::Poly([0.0; 4]) };
+            let field = if k > 0.0 { Field::Flat(l.flat.map(|v| v.qpow(k as f32))) } else { Field::Poly([0.0; 4]) };
             return Ok(cal(l.per_s.map(|v| v * exposure), l.base_t, field, format!("roll light frames ({}), scaled by shutter time {exposure} s (assumption: shutter times exact), flat at strength {k:.2}; base: clearest film over {} frames (assumption)", l.used.join(", "), l.bases)));
         }
         if let Some(s) = set {

@@ -1,5 +1,6 @@
 //! The two small networks that look at a photo for CineForge: Depth Anything V2 Small (near and far) and the image half of SigLIP 2
 //! base (what the picture shows). They only measure; no pixel of a photo comes from them.
+use cf_core::fast::Fast;
 use cf_core::cfb::Cfb;
 use cf_core::{ops, Img};
 use rayon::prelude::*;
@@ -146,7 +147,7 @@ impl Mlp {
         let t = self.tanh;
         y.par_iter_mut().with_min_len(1024).for_each(|v| {
             let x = *v;
-            *v = if t { 0.5 * x * (1.0 + (0.797_884_6 * (x + 0.044715 * x * x * x)).tanh()) } else { 0.5 * x * (1.0 + libm::erff(x * std::f32::consts::FRAC_1_SQRT_2)) };
+            *v = if t { 0.5 * x * (1.0 + (0.797_884_6 * (x + 0.044715 * x * x * x)).qtanh()) } else { 0.5 * x * (1.0 + libm::erff(x * std::f32::consts::FRAC_1_SQRT_2)) };
         });
         self.b.run(&y)
     }

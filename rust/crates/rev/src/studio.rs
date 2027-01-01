@@ -1,5 +1,6 @@
 //! The ReversalForge engine behind the app: the scan read and repaired, the user's crop and turn, the positive, output. Each stage is kept,
 //! so another film or crop does not read the scan again.
+use cf_core::fast::Fast;
 use crate::dust::{self, Pass};
 use crate::film::{round, Data};
 use crate::frame::{self, Frame as Cut};
@@ -289,7 +290,7 @@ impl Frame {
         let c = d.crop(d.h / 10, d.w / 10, d.h - 2 * (d.h / 10), d.w - 2 * (d.w / 10));
         let ends: [(f32, f32); 3] = std::array::from_fn(|k| { let p = c.plane(k); (percentile(&p.d, 1.0) as f32, percentile(&p.d, 99.0) as f32) });
         let slide = self.positive.tri.kind == Kind::Slide;
-        d.each_px(|p| (0..3).for_each(|k| { let (lo, hi) = ends[k]; let x = ((p[k] - lo) / (hi - lo).max(1e-3)).clamp(0.0, 1.0); p[k] = (if slide { 1.0 - x } else { x }).powf(2.2) }));
+        d.each_px(|p| (0..3).for_each(|k| { let (lo, hi) = ends[k]; let x = ((p[k] - lo) / (hi - lo).max(1e-3)).clamp(0.0, 1.0); p[k] = (if slide { 1.0 - x } else { x }).qpow(2.2) }));
         cf_out::jpeg(&d, 88, None)
     }
 
@@ -305,7 +306,7 @@ impl Frame {
             _ => (format!("{stem}.jpg"), cf_out::jpeg(&p, 96, Some(cf_out::p3_icc()))?),
         };
         std::fs::create_dir_all(dir).map_err(|e| format!("The output folder could not be made: {e}"))?;
-        let save = |name: &str, b: &[u8]| std::fs::write(dir.join(name), b).map_err(|e| format!("{name} could not be saved: {e}"));
+        let save = |name: &str, b: &[u8]| cf_core::save(&dir.join(name), b).map_err(|e| format!("{name} could not be saved: {e}"));
         save(&name, &bytes)?;
         let mut mask = None;
         if s.mask.iter().any(|v| *v) {

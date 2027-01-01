@@ -16,3 +16,5 @@ jixel = "0.6.1"
 ultrahdr-rs = "0.3.5"
 # masks (MIT OR Apache-2.0)
 png = "0.18"
+# PNG pictures, packed on all cores (MIT OR Apache-2.0)
+flate2 = "1"

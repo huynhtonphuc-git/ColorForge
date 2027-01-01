@@ -1,4 +1,5 @@
 //! Colour maths shared by every module: RGB spaces, Bradford, CAM16, CIELAB, constant-hue Oklab gamut mapping.
+use crate::fast::Fast;
 use crate::Img;
 
 pub type M3 = [[f64; 3]; 3];
@@ -66,7 +67,7 @@ pub fn bradford(src: V3, dst: V3) -> M3 {
 
 pub fn srgb_oetf(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
-    if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }
+    if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.qpow(1.0 / 2.4) - 0.055 }
 }
 
 /// CAM16 surround: F, c, Nc.
@@ -89,21 +90,21 @@ pub struct Cam16 {
 const M16: M3 = [[0.401288, 0.650173, -0.051461], [-0.250268, 1.204414, 0.045854], [-0.002079, 0.048952, 0.953127]];
 
 fn spow(x: f64, p: f64) -> f64 {
-    x.signum() * x.abs().powf(p)
+    x.signum() * x.abs().qpow(p)
 }
 
 impl Cam16 {
     pub fn new(l_white: f64, s: Surround) -> Cam16 {
         let la = l_white * 0.2;
         let w = apply(&M16, D65.map(|v| v * 100.0));
-        let d = (s.0 * (1.0 - 1.0 / 3.6 * ((-la - 42.0) / 92.0).exp())).clamp(0.0, 1.0);
+        let d = (s.0 * (1.0 - 1.0 / 3.6 * ((-la - 42.0) / 92.0).qexp())).clamp(0.0, 1.0);
         let n: f64 = 0.2;
         let k4 = (1.0 / (5.0 * la + 1.0)).powi(4);
         let mut c = Cam16 {
-            fl: 0.2 * k4 * 5.0 * la + 0.1 * (1.0 - k4).powi(2) * (5.0 * la).cbrt(),
-            nbb: 0.725 * (1.0 / n).powf(0.2),
+            fl: 0.2 * k4 * 5.0 * la + 0.1 * (1.0 - k4).powi(2) * (5.0 * la).qcbrt(),
+            nbb: 0.725 * (1.0 / n).qpow(0.2),
             z: 1.48 + n.sqrt(),
-            chroma_n: (1.64 - 0.29f64.powf(n)).powf(0.73),
+            chroma_n: (1.64 - 0.29f64.qpow(n)).qpow(0.73),
             d: w.map(|v| 100.0 * d / v + 1.0 - d),
             aw: 1.0,
             s,
@@ -125,7 +126,7 @@ impl Cam16 {
     pub fn forward(&self, xyz: V3) -> (f64, f64, f64, f64) {
         let [r, g, b] = self.compress(xyz);
         let (a, bb) = (r - 12.0 * g / 11.0 + b / 11.0, (r + g - 2.0 * b) / 9.0);
-        let m = a.hypot(bb);
+        let m = a.qhypot(bb);
         let (c, s) = if m > 0.0 { (a / m, bb / m) } else { (1.0, 0.0) };
         let j = 100.0 * spow((2.0 * r + g + b / 20.0) * self.nbb / self.aw, self.s.1 * self.z);
         // the 0.1 offsets of the published form cancel out, except in this sum
@@ -142,7 +143,7 @@ impl Cam16 {
         let rgb = |p: f64, a: f64, b: f64| [(460.0 * p + 451.0 * a + 288.0 * b) / 1403.0, (460.0 * p - 891.0 * a - 261.0 * b) / 1403.0, (460.0 * p - 220.0 * a - 6300.0 * b) / 1403.0];
         let m = t * (sum(rgb(p2, 0.0, 0.0)) + 0.305) / (p1 - t * sum(rgb(0.0, c, s)));
         let v = rgb(p2, m * c, m * s);
-        let lin = std::array::from_fn(|i| v[i].signum() * 100.0 / self.fl * (27.13 * v[i].abs() / (400.0 - v[i].abs())).powf(1.0 / 0.42) / self.d[i]);
+        let lin = std::array::from_fn(|i| v[i].signum() * 100.0 / self.fl * (27.13 * v[i].abs() / (400.0 - v[i].abs())).qpow(1.0 / 0.42) / self.d[i]);
         apply(&inv(&M16), lin)
     }
 }
@@ -176,7 +177,7 @@ impl OkGamut {
         if inside(&q) {
             return q;
         }
-        let ok = apply32(&self.to_lab, apply32(&self.to_lms, q.map(|v| v.max(-0.5))).map(f32::cbrt));
+        let ok = apply32(&self.to_lab, apply32(&self.to_lms, q.map(|v| v.max(-0.5))).map(Fast::qcbrt));
         let at = |k: f32| apply32(&self.to_p3, apply32(&self.lab_lms, [ok[0], ok[1] * k, ok[2] * k]).map(|v| v * v * v));
         let (mut lo, mut up) = (0f32, 1f32);
         for _ in 0..10 {

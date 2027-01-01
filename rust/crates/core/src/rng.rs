@@ -1,5 +1,7 @@
 //! numpy.random.default_rng(seed).standard_normal(float32), so a seed gives the same grain as ColorForge 2.0.
 //! PCG64 (XSL-RR), NumPy's SeedSequence, and the 256-step ziggurat of Marsaglia and Tsang.
+use rayon::prelude::*;
+
 const MULT: u128 = 0x2360ed051fc65da44385df649fccf645;
 const R: f64 = 3.6541528853610088;
 
@@ -7,6 +9,8 @@ pub struct Rng {
     state: u128,
     inc: u128,
     half: Option<u32>,
+    /// 32-bit draws so far, for `normals`
+    drawn: u64,
     k: [u32; 256],
     w: [f32; 256],
     f: [f32; 256],
@@ -71,7 +75,7 @@ impl Rng {
             f[i] = pdf(d) as f32;
             w[i] = (d / m) as f32;
         }
-        Rng { state, inc, half: None, k, w, f }
+        Rng { state, inc, half: None, drawn: 0, k, w, f }
     }
 
     pub fn u64(&mut self) -> u64 {
@@ -80,6 +84,7 @@ impl Rng {
     }
 
     pub fn u32(&mut self) -> u32 {
+        self.drawn += 1;
         if let Some(h) = self.half.take() {
             return h;
         }
@@ -116,7 +121,67 @@ impl Rng {
         }
     }
 
+    /// The state after k more 64-bit draws.
+    fn jump(&self, mut k: u64) -> u128 {
+        let (mut a, mut c, mut m, mut i) = (1u128, 0u128, MULT, self.inc);
+        while k > 0 {
+            if k & 1 == 1 { (a, c) = (a.wrapping_mul(m), c.wrapping_mul(m).wrapping_add(i)) }
+            (m, i) = (m.wrapping_mul(m), i.wrapping_mul(m.wrapping_add(1)));
+            k >>= 1;
+        }
+        self.state.wrapping_mul(a).wrapping_add(c)
+    }
+
+    /// The generator `draws` 32-bit draws further on; `draws` counts from a place between two 64-bit draws.
+    fn at(&self, draws: u64) -> Rng {
+        let mut r = Rng { state: self.jump(draws / 2), half: None, ..*self };
+        if draws % 2 == 1 { r.u32(); }
+        r.drawn = draws;
+        r
+    }
+
+    /// n numbers, the same as n calls of `normal`. Most numbers use one 32-bit draw and a few use more, so a part of the stream read from
+    /// any place falls into step with the true reading after a number or two: the parts are read side by side, then their beginnings mended.
     pub fn normals(&mut self, n: usize) -> Vec<f32> {
-        (0..n).map(|_| self.normal()).collect()
+        const PART: u64 = 1 << 16;
+        let mut o = Vec::with_capacity(n);
+        loop {
+            // a number uses at least one draw, so this many parts never hold too many
+            let parts = ((n - o.len()) as u64 / PART).min(4 * rayon::current_num_threads() as u64);
+            if parts == 0 { break }
+            if self.half.is_some() { o.push(self.normal()); continue }
+            let read: Vec<(Vec<f32>, u64)> = (0..parts).into_par_iter().map(|p| {
+                let (mut r, mut v, end) = (self.at(p * PART), Vec::with_capacity(PART as usize), (p + 1) * PART);
+                while r.drawn < end { v.push(r.normal()) }
+                (v, r.drawn)
+            }).collect();
+            let mut next = 0;
+            for (p, (v, after)) in read.iter().enumerate() {
+                let (mut guess, mut real, end, mut skip) = (self.at(p as u64 * PART), self.at(next), (p as u64 + 1) * PART, 0);
+                while guess.drawn != real.drawn && real.drawn < end {
+                    if guess.drawn < real.drawn { guess.normal(); skip += 1 } else { o.push(real.normal()) }
+                }
+                next = if guess.drawn == real.drawn { o.extend_from_slice(&v[skip..]); *after } else { real.drawn };
+            }
+            *self = self.at(next);
+        }
+        while o.len() < n { o.push(self.normal()) }
+        o
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rng;
+
+    #[test]
+    fn side_by_side_is_one_by_one() {
+        for (seed, lead, n) in [(42, 0, 3_000_000), (7, 1, 1_234_567), (1234, 5, 65_536), (3, 2, 700_001), (9, 0, 10)] {
+            let (mut a, mut b) = (Rng::new(seed), Rng::new(seed));
+            (0..lead).for_each(|_| { a.normal(); b.normal(); });
+            let one: Vec<f32> = (0..n).map(|_| a.normal()).collect();
+            assert!(one == b.normals(n));
+            assert_eq!((a.state, a.half), (b.state, b.half));
+        }
     }
 }
