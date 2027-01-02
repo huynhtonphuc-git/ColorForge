@@ -1,4 +1,4 @@
-"""Scanned slide (ChromeForge v2, Proposal G, approved 2026-11-30): what a 35 mm film scanner records from the slide. Used by Real Film Texture.
+"""Scanned slide (ChromeForge v2): what a 35 mm film scanner records from the slide. Used by Real Film Texture.
 
   slide_meter_exposure   a camera's centre-weighted mean meter: 18 % grey -> the film's speed point + bias; no highlight-protecting pull-down,
                          so skies and speculars run into the slide's own shoulder and clear film as on a real slide

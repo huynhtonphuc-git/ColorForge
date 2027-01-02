@@ -29,7 +29,7 @@
       "cloud_um": 5.0
     },
     "provenance": {
-      "interimage": "assumption: couplings fitted (2026-11-15, fourth pass, research/analysis/v06/fit_interimage_app.py) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
+      "interimage": "assumption: couplings fitted (2026-11-15, fourth pass) through the app display chain to FUJIFILM R&D No.49 Fig. 11 hue shifts at -1.5/-0.5/+0.5 EV and at half chroma (assumption: same shift), with coloraid V040510 greys, inside the window of Fuji EP 0 442 323; replaces the third pass, which cast green on foliage",
       "neutral_offset": "assumption: fitted with the couplings (fourth pass); greys come out about neutral (a* +0.65) vs coloraid measured a* -2; graded cards keep neutral_offset_previous",
       "acutance": "fitted to the sheet's MTF",
       "cloud_um": "assumption",
@@ -175,7 +175,7 @@
       "cloud_um": 5.0
     },
     "provenance": {
-      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on a real ColorChecker)",
       "neutral_offset": "assumption",
       "acutance": "fitted to the sheet's MTF",
       "cloud_um": "assumption",
@@ -275,7 +275,7 @@
       "cloud_um": 5.0
     },
     "provenance": {
-      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on a real ColorChecker)",
       "neutral_offset": "assumption",
       "acutance": "fitted to the sheet's MTF",
       "cloud_um": "assumption",
@@ -307,7 +307,7 @@
       "cloud_um": 5.0
     },
     "provenance": {
-      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on the real ColorChecker, research/analysis/v06/cf_chart_samples.py)",
+      "interimage": "assumption, an end of the window in Fuji EP 0 442 323 chosen by the maker's published character (2026-11-09; checked on a real ColorChecker)",
       "neutral_offset": "assumption",
       "acutance": "fitted to the sheet's MTF",
       "cloud_um": "assumption",

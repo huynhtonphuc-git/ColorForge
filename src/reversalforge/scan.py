@@ -32,7 +32,7 @@ LIGHT_TOL = 0.2     # log10: a frame's own hole light may differ from its roll's
 def read_raw(path, denoiser=None, strength=0.15, also_noisy=False):
     """Camera-native linear RGB (black-subtracted, /white, no white balance or matrix), full resolution, the camera's orientation
     applied. denoiser: shared PMRID RawDenoiser or None. also_noisy: also return the scan without denoise. strength < 1 keeps part of the input's own high frequencies: on a film scan
-    those hold the grain, which must survive (checked by research/analysis/reversalforge/grain_check.py)."""
+    those hold the grain, which must survive (checked)."""
     with rawpy.imread(str(path)) as r:
         raw = np.asarray(r.raw_image_visible, np.float32); cols = np.asarray(r.raw_colors_visible); black = np.asarray(r.black_level_per_channel, np.float32)
         white = float(r.white_level); flip = r.sizes.flip

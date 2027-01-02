@@ -1,6 +1,6 @@
 """ISO RMS granularity (2026-12-05): ChromeForge's grain, read through the 48 um circular aperture at gross diffuse visual density
 1.0 (ISO 5-3, granularity.py), equals the data sheet's RMS at any pixel pitch; and its colour statistics stay in the range measured
-on private non-JPEG Kodachrome scans. Run: env\cf\python.exe -m pytest tests -q"""
+on Kodachrome scans. Run: env\cf\python.exe -m pytest tests -q"""
 import sys
 from pathlib import Path
 
@@ -42,7 +42,7 @@ def test_sheet_rms_at_any_pitch(name, upx):
 
 
 def _scan_stats(name, **kw):
-    """Grain read like the scans were measured (research/analysis/grain): R/G/B band densities at 11 um, high-passed at 6 px."""
+    """Grain read like the scans were measured : R/G/B band densities at 11 um, high-passed at 6 px."""
     import cv2
     st = _stock(name)
     _, sd = _flat(st, 11.0, 700, **kw)
@@ -53,7 +53,7 @@ def _scan_stats(name, **kw):
 
 def test_colour_grain_matches_scans():
     s = _scan_stats("kodachrome_64")
-    assert 0.20 < s["chroma_luma"] < 0.40, s      # private non-JPEG Kodachrome scans 0.22-0.36
+    assert 0.20 < s["chroma_luma"] < 0.40, s      # Kodachrome scans 0.22-0.36
     assert s["corr_rg"] > 0.55 and s["corr_gb"] > 0.65, s
     assert _scan_stats("kodachrome_64", clump_weight=0.0)["chroma_luma"] > 0.45   # one-scale v2 grain: the RGB speckle
 

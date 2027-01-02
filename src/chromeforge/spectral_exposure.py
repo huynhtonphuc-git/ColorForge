@@ -1,4 +1,4 @@
-"""Spectral exposure (ChromeForge v2, Proposal A, approved 2026-11-30): scene BT.2020 -> film layer log exposure with a natural-reflectance
+"""Spectral exposure (ChromeForge v2): scene BT.2020 -> film layer log exposure with a natural-reflectance
 correction to the 3x3 exposure matrix.
 
 The 3x3 matrix (film.fit_exposure_matrix) misses the film's real spectral exposure because the layers' sensitivities are not a linear

@@ -4,7 +4,7 @@ Diffuse RMS granularity as film data sheets print it (Kodak, Fujifilm; ISO 10505
 the standard deviation of diffuse density read through a 48 um circular aperture on a uniform patch, times 1000.
   - aperture: 48 um circle on the film (`datasheet`: every Kodak/Fuji sheet: "48 um aperture, 12x")
   - reference density: 1.0. Kodak: gross diffuse visual density (slides) or per layer R/G/B (motion-picture sheets);
-    Fujifilm: 1.0 above Dmin (`datasheet` wording, see research/reports/Slide film colour grain physics.md)
+    Fujifilm: 1.0 above Dmin (`datasheet` wording)
   - visual density: ISO 5-3 spectral product, CIE illuminant A x V(lambda)
 
 Pure measurement: the engines use it to calibrate and the tests to check that grain reads the sheet's number.

@@ -1,4 +1,4 @@
-"""Emulsion optics and first development (ChromeForge v2, Proposal B, approved 2026-11-30). Replaces interimage.py + acutance2.py for
+"""Emulsion optics and first development (ChromeForge v2). Replaces interimage.py + acutance2.py for
 the film cards, in physical order: light spreads in the emulsion before anything develops.
 
   Stage 1  optics in linear light: Frieser turbidity MTF 1 / (1 + (2 pi K_k f)^2) per layer, plus the red layer's halation ring from total
@@ -32,7 +32,7 @@ E6_BASE_PDE = dict(
     A=0.72, s_dev=11.2, s_br=48.2, w=0.68, sigma_bleed_um=(3.8, 3.2, 2.6), ref_density=1.0, strength=1.0,
     l_inter_um=16.0, p=4.0, target_shift_D05=(0.30, 0.35, 0.30), interimage_strength=1.0, n_steps=2,
     provenance="E-6 MTF sheet fit with stage 3 bleed; TIR ring by Monte Carlo (base 127 um, Fuji AF3-0221E2); E-6 patent window")
-# Without Real Film Texture (no stage 3 bleed) the Kodachrome adjacency A is the value that matches the sheet MTF alone (Proposal B, sec. 7.1)
+# Without Real Film Texture (no stage 3 bleed) the Kodachrome adjacency A is the value that matches the sheet MTF alone
 A_NO_BLEED = {"25": 0.95, "64": 0.52, "200": 0.52}
 
 
@@ -72,7 +72,7 @@ def build_params(stock, profile=None, texture=False, interimage_strength=None, m
         prm["K_um"] = tuple(k * v for v in a["K_um"]); prm["A"] = float(a["A"]) * g; prm["interimage_strength"] = float(profile["interimage"])
         if profile.get("interimage_fit"):
             prm["C"] = profile["interimage_fit"]["C"]; prm["p"] = profile["interimage_fit"]["p"]
-    if film_develop.file(stock).exists():  # user decision 2026-12-16: the simulated development replaces stages 2a and 2b. Card defaults = as simulated
+    if film_develop.file(stock).exists():  # the simulated development replaces stages 2a and 2b. Card defaults = as simulated
         plain = A_NO_BLEED[speed] if k14 else (float(profile["acutance"]["A"]) if profile else prm["A"])
         prm["sim"] = dict(colour=float(prm["interimage_strength"]), edges=prm["A"] / plain if plain else 1.0)   # the slider's default; more edge where the texture's dye bleed takes some away
     if not texture:

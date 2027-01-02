@@ -21,7 +21,7 @@ DEPTH_EV = 0.60        # stops: farthest background below the subject
 DEPTH_FG_EV = 0.30     # stops: nearest foreground below the subject
 DEPTH_COOL = 0.018     # Oklab chroma of the cool shift at the farthest background
 DEPTH_DESAT = 0.22     # share of chroma removed at the farthest background
-DEPTH_SUBJ_WARM = 0.006 # assumption (Sean Dalton warmth masking): subtle warmth on subject plane (< EDITOR_WARM mid)
+DEPTH_SUBJ_WARM = 0.006 # assumption: subtle warmth on subject plane (< EDITOR_WARM mid)
 MIN_RELIEF = 0.25      # below this the scene is flat (a wall, a far vista): no separation at all
 FULL_RELIEF = 0.60     # from here the full amounts apply
 
@@ -55,7 +55,7 @@ def plan_depth(proxy, near_small, relief, strength=1.0):
     # a subject on the far plane has no background to separate from; one on the nearest has no foreground
     back = k * min(1.0, subj / 0.25)
     # Scale background cooling down softly if the far background is already strongly warm (e.g. sunset)
-    # so golden backdrops are not muddied grey-brown (Sean Dalton Mistake #4).
+    # so golden backdrops are not muddied grey-brown.
     x = np.asarray(proxy, dtype=np.float32)
     h, w = x.shape[:2]
     n = cv2.resize(np.asarray(near_small, np.float32), (w, h), interpolation=cv2.INTER_LINEAR)

@@ -1,4 +1,4 @@
-//! From raw files to the positive against the Python engine, on artificial scans (rust/tools/golden_scan.py). Skipped where those private files are absent.
+//! From raw files to the positive against the Python engine, on artificial scans. Skipped where those private files are absent.
 //! The demosaic is another one than Python's, so single pixels of grain differ: levels are compared over cells, dust masks and the positive loosely.
 //! Against the true pictures behind these scans both come out alike (mean error of the positive: Python 0.0154, here 0.0149).
 use cf_core::{cfb::Cfb, Img};

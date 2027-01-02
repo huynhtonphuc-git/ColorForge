@@ -183,7 +183,7 @@ def _hue_window(h, centre, width):
 #   (centre hue, window half-width, degrees of shift at full intensity)   Oklch degrees
 HUE_DRIFT = (
     (22.0, 26.0, +12.0),     # red    -> orange   (window ends before the skin band centre, ~50)
-    (140.0, 45.0, -10.0),    # green  -> olive (was -18: sunlit grass went mustard, round 8)
+    (140.0, 45.0, -10.0),    # green  -> olive (was -18: sunlit grass went mustard)
     (262.0, 40.0, -16.0),    # blue   -> cyan / teal
 )
 

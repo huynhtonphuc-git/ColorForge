@@ -1,13 +1,13 @@
-"""Creative looks grounded in the three reference color-grading workflows.
+"""Creative looks: five extra styles, off by default.
 
 Each CreativeLook pairs a PaletteGrade (using exact Oklch hue angles with anchor_range=(0, 0) so
 tint directions never drift) with intentional tonal contrast, matte floor/highlight ceiling,
 hue-vs-hue separation, and skin protection:
-  - golden_editorial   (Sean Dalton: Film Vibes / warmth masking + warm hue separation)
-  - editorial_cool     (Alsu Leyman: cool fashion editorial with clean, protected skin)
-  - tactical_teal      (Anthony Gugliotta #1: lowered olive highlights, steel-teal shadows)
-  - emerald_enhance    (Anthony Gugliotta #3: enhance foliage via blue/amber/emerald contrast)
-  - blue_hour_contrast (Sean Dalton: deep cobalt twilight + warm practical highlights)
+  - golden_editorial   (warm middle and light tones over cool shadows, warm hues kept apart)
+  - editorial_cool     (cool, clean and bright, skin protected)
+  - tactical_teal      (lowered olive highlights, steel-teal shadows)
+  - emerald_enhance    (foliage set off by blue, amber and emerald)
+  - blue_hour_contrast (deep cobalt twilight with warm lamps)
 
 All look parameters are ASSUMPTIONS calibrated to stay within CineForge's Oklab/checker bounds
 (skin pinned at SKIN_HUE = 50 deg, matte/highlight targets within DisplayParams safe ranges).
@@ -46,7 +46,7 @@ _CREATIVE = [
     CreativeLook(
         name="golden_editorial",
         title="Golden Editorial",
-        inspiration="Sean Dalton — Film Vibes / Warmth Masking",
+        inspiration="Warm light over cool shadows",
         description="Cool shadow depth against warm golden mids/highlights, with warm hue separation and pinned skin.",
         palette=PaletteGrade(
             "golden_editorial", "", anchors=(0.0,), anchor_range=_ABS,
@@ -63,7 +63,7 @@ _CREATIVE = [
     CreativeLook(
         name="editorial_cool",
         title="Editorial Cool",
-        inspiration="Alsu Leyman — High-Fashion Cool Editorial",
+        inspiration="Cool editorial",
         description="Crisp slate-cool neutrals and controlled contrast with clean, compressed skin tones.",
         palette=PaletteGrade(
             "editorial_cool", "", anchors=(0.0,), anchor_range=_ABS,
@@ -79,7 +79,7 @@ _CREATIVE = [
     CreativeLook(
         name="tactical_teal",
         title="Tactical Teal",
-        inspiration="Anthony Gugliotta #1 — Action Cinema / SEAL Team",
+        inspiration="Steel and olive",
         description="Lowered highlight ceiling tinted muted olive-amber, steel-blue shadows, and crisp density.",
         palette=PaletteGrade(
             "tactical_teal", "", anchors=(0.0,), anchor_range=_ABS,
@@ -97,7 +97,7 @@ _CREATIVE = [
     CreativeLook(
         name="emerald_enhance",
         title="Emerald Enhance",
-        inspiration="Anthony Gugliotta #3 — Complementary Color Contrast",
+        inspiration="Complementary colour contrast",
         description="Makes foliage and yellows sing via complementary cool shadows, warm mids, and emerald-tinted highlights.",
         palette=PaletteGrade(
             "emerald_enhance", "", anchors=(0.0,), anchor_range=_ABS,
@@ -114,7 +114,7 @@ _CREATIVE = [
     CreativeLook(
         name="blue_hour_contrast",
         title="Blue Hour Contrast",
-        inspiration="Sean Dalton — Blue Hour Warmth Masking",
+        inspiration="Blue hour with warm lamps",
         description="Deep cobalt shadows and twilight mids paired with warm amber-tungsten highlights.",
         palette=PaletteGrade(
             "blue_hour_contrast", "", anchors=(0.0,), anchor_range=_ABS,

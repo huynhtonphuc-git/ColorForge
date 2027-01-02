@@ -291,7 +291,7 @@ def build_candidates(base_spec: StyleSpec, st: ImageStats, tonal_name: str,
     if cspec is not None:
         cands.append(("cinema_coherent_split", cspec, 1.05))
 
-    # Candidate 3: Editorial Warm Split (Sean Dalton Film Vibes + warm hue separation, skin pinned at 50 deg)
+    # Candidate 3: Editorial Warm Split (warm hue separation, skin pinned at 50 deg)
     cands.append((
         "editorial_warm_split",
         replace(
@@ -313,7 +313,7 @@ def build_candidates(base_spec: StyleSpec, st: ImageStats, tonal_name: str,
         1.05,
     ))
 
-    # Candidate 4: Editorial Crisp Cool (Alsu Leyman cool clarity + compressed clean skin)
+    # Candidate 4: Editorial Crisp Cool (cool clarity + compressed clean skin)
     cands.append((
         "editorial_crisp_cool",
         replace(

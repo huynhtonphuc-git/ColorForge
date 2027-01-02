@@ -4,7 +4,7 @@ Dual-Illuminant Spectral-Photochemical Emulation (DISPE) Engine (Build #010), ve
 ColorForge change (2026-11-08), the only edit to this package: the original __init__ imported a module that does not
 exist (`spectral_db`) and names that are not defined, so the package could not be imported. This file now exports the
 names that the modules actually define. No engine code or calibration constant was changed.
-Data in ../data are spektrafilm profiles (CC BY-SA 4.0) and ssf-data cameras (CC BY-NC-SA 4.0): private, never published.
+Third-party data in ../data, with its licences and authors, is listed in NOTICE.md.
 """
 
 __version__ = "1.10.0"

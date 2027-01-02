@@ -1,5 +1,5 @@
-"""ChromeForge v2 (Proposals A-G, merged 2026-11-30): physics invariants and the Real Film Texture switch.
-Ported from the proposal's own tests. Run: env\\cf\\python.exe -m pytest tests -q"""
+"""ChromeForge v2: physics invariants and the Real Film Texture switch.
+Run: env\\cf\\python.exe -m pytest tests -q"""
 import json
 import sys
 from pathlib import Path
@@ -118,7 +118,7 @@ def test_g_scanner_range_scatter_meter(k64):
 
 
 def test_real_film_texture_resolution(monkeypatch):
-    """Switch off: output = input size. On: reduced to the film's resolution (user decision 2026-11-30)."""
+    """Switch off: output = input size. On: reduced to the film's resolution."""
     import studio
     S = studio.Studio.__new__(studio.Studio); S.status = lambda **k: None; S.film_data = {}; S.gpu = None; S.lock = None; S.use("k14")
     rng = np.random.default_rng(0); s = studio.Session("x"); s.scene = (rng.uniform(0.02, 0.6, (900, 8000, 3))).astype(np.float32); s.rep = {}; s.input_s = 0.0

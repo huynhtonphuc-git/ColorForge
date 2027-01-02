@@ -6,7 +6,7 @@
   4 Calibrate    grading in the paper's log exposure, before the paper curve (grade.py)                            fast
   5 Output       full resolution: the negative developed at full size, printed through the same tables
 
-Defaults (user decisions 2026-11-09): film-native white balance, film-native stops. The output is always the print."""
+Defaults: film-native white balance, film-native stops. The output is always the print."""
 import gc, json, sys, threading, time
 from collections import OrderedDict
 from pathlib import Path

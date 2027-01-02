@@ -16,7 +16,7 @@ LIMITS = {
     "skin_hue_shift": 12.0,     # degrees, mean hue of skin-like pixels
     "skin_chroma_ratio": (0.6, 1.5),
     "chroma_p99": 0.30,         # garish colour
-    "gm_cast": 0.018,           # assumption (Sean Dalton Mistake #5): Oklab 'a' drift on near-neutrals
+    "gm_cast": 0.018,           # assumption: Oklab 'a' drift on near-neutrals
 }
 
 

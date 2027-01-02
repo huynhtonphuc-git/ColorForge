@@ -11,7 +11,7 @@ Exposure and white balance are gains on the light reaching the film, so in log H
 The cached interimage and acutance were computed at the slider-free exposure: an approximation for large slider moves (assumption).
 Preview and export use the same path, so what you see is what you export.
 Real Film Texture (switch, off by default): slide-camera metering, the film's dye bleed and grain cloud, the film scanner view, and the image
-reduced to the film's own resolution (user decision 2026-11-30, the one exception to output = input resolution). Graded cards keep their
+reduced to the film's own resolution. Graded cards keep their
 fitted physics; on them the switch only reduces the resolution. Films: Kodachrome 25, 64 and 200, and E-6 slide films, from the makers' sheets.
 """
 import gc, hashlib, json, os, threading, time
@@ -53,7 +53,7 @@ FILM_ACUTANCE = dict(k14legacy=acutance2.KODACHROME_64, k14digital=acutance2.KOD
 _PROFILES = ROOT / "data" / "stocks" / "film_physics.json"
 FILM_PROFILE = json.loads(_PROFILES.read_text()) if _PROFILES.exists() else {}  # each E-6 card's own defaults, built by film_profiles.py
 _BAYES = ROOT / "data" / "chromeforge" / "bayesian_profiles.json"
-BAYES_PROFILE = json.loads(_BAYES.read_text()) if _BAYES.exists() else {}  # ChromeForge v2 Proposal D: Bayesian interimage couplings and grey offsets
+BAYES_PROFILE = json.loads(_BAYES.read_text()) if _BAYES.exists() else {}  # ChromeForge v2: Bayesian interimage couplings and grey offsets
 
 
 def pde_profile(film_id):
@@ -95,7 +95,7 @@ MAX_CACHE_BYTES = 6e9
 GRAIN_GAIN = 1.5  # user choice 2026-12-05 (was 2.0): the default Film grain slider (0.5) gives 1.5x the sheet RMS at the ISO reference, about what a half frame shows (24 mm against 36 mm)
 PHYSICS_MEMORY = 3  # renders kept per photo, so going back to a film or setting is instant
 GREY_AFTER_INTERIMAGE = True  # the card's grey-balance offset is applied after interimage, not before: before, interimage read the offset
-# as colour and amplified it into a cast (real ColorChecker, Sony A7 II: E100G greys b* +5.6..+8.0, Velvia 50 a* +7.4; research/analysis/v06/cf_chart_samples.py)
+# as colour and amplified it into a cast (real ColorChecker, Sony A7 II: E100G greys b* +5.6..+8.0, Velvia 50 a* +7.4)
 LUT_CACHE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ColorForge" / "lut_cache"
 
 
@@ -276,7 +276,7 @@ class Studio:
         prof = pde_profile(FILM_BASE.get(p["film"], p["film"])) if not graded else FILM_PROFILE.get(FILM_BASE[p["film"]])
         prm = pde.build_params(self.stock, None if k14 else prof, texture=tex, interimage_strength=p["interimage"], micro=p["micro"], camera_sharp=p.get("camera_sharp", False)) if not graded or tex else None
         s.res = None
-        if tex:  # Real Film Texture: the image is brought down to what the slide itself resolves (user decision 2026-11-30)
+        if tex:  # Real Film Texture: the image is brought down to what the slide itself resolves
             px, f10 = pde.film_resolution(self.stock, prm if not graded else pde.build_params(self.stock, None if k14 else pde_profile(FILM_BASE[p["film"]]), texture=True))
             H, W = sc.shape[:2]; k = px / max(H, W)
             if k < 1.0:

@@ -6,7 +6,7 @@ the engine's own functions; results are the same numbers. The one spatial step a
 glare, needs the whole picture, so the print stage is reproduced here line for line from
 `dispe_engine.pipeline.apply_stage7_darkroom_ra4_print`, with only the two spectral products done per strip.
 
-Contract: on the reference set (research/analysis/negaforge/baseline) every output must equal the delivered engine's.
+Contract: on the reference set every output must equal the delivered engine's.
 Engine constants come from the engine module; the one NegaForge addition is the fitted print calibration (load_print_calibration).
 """
 import numpy as np
@@ -313,7 +313,7 @@ _FILM_CHROMA = {}
 
 def film_chroma_gain(film_stock):
     """Gain on the chromatic part (zero-sum about the grey aim) of the paper log exposure for this film, fitted so its mean
-    ColorChecker chroma over the RA-4 papers equals the consensus target (research/analysis/negaforge/fit_film_chroma.py). 1 when absent or off."""
+    ColorChecker chroma over the RA-4 papers equals the consensus target. 1 when absent or off."""
     import json
     from pathlib import Path
     if not FILM_CHROMA:
@@ -324,7 +324,7 @@ def film_chroma_gain(film_stock):
     return float(_FILM_CHROMA.get(film_stock, 1.0))
 
 
-VIEWING_ADAPTATION = True  # after the print is finished: the eye adapts to its viewing light's white (Bradford to D50) for display; cine prints are lit by the measured Kinoton 75P (user decisions 2026-11-09)
+VIEWING_ADAPTATION = True  # after the print is finished: the eye adapts to its viewing light's white (Bradford to D50) for display; cine prints are lit by the measured Kinoton 75P
 CINE_AIM = "lad"  # "lad": cine prints timed to Kodak LAD; "engine": the engine's L* 50 aim (used when fitting against references timed that way)
 CINE_LAD_STATUS_A = {"kodak_2383": (1.09, 1.06, 1.03), "kodak_2393": (1.09, 1.06, 1.03)}  # Kodak LAD aim (H-61 LAD; 2383/2393 sheets), Status A incl. base
 _AIM = {}
@@ -332,7 +332,7 @@ _AIM = {}
 
 def lad_timing(film_stock, paper_id):
     """Per film timing offset (log H, R G B) that brings a normally exposed grey of this film to the LAD on this cine print film,
-    as a lab times each negative to LAD (fitted by research/analysis/negaforge/cine_lad_timing.py). Zero when absent."""
+    as a lab times each negative to LAD (fitted). Zero when absent."""
     import json
     from pathlib import Path
     if CINE_AIM != "lad":
@@ -343,7 +343,7 @@ def lad_timing(film_stock, paper_id):
 
 def paper_aim(paper):
     """Paper log exposure (R, G, B) that a normally exposed grey negative is timed to. Cine print films: Kodak's Laboratory Aim
-    Density, Status A 1.09/1.06/1.03 (user decision 2026-11-09). Photo papers: the engine's own aim (neutral L* 50 under D50)."""
+    Density, Status A 1.09/1.06/1.03. Photo papers: the engine's own aim (neutral L* 50 under D50)."""
     if paper.stock not in CINE_LAD_STATUS_A or CINE_AIM != "lad":
         return P._get_paper_neutral_aim_log_exposure(paper)
     if paper.stock not in _AIM:

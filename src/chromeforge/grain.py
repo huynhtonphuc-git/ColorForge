@@ -15,7 +15,7 @@ import fastops
 
 KODACHROME_64 = dict(rms=10, aperture_um=48.0, cloud_um=3.0, strength=0.5, layer_corr=0.0, density_exp=1.0,
                      provenance="datasheet RMS 10 (Kodak E-55 2009); per-layer split, sqrt(D) law, cloud size = assumption; "
-                                "strength 0.5 calibrated to 29 Kodachrome scans; layer_corr 0 (independent layers: RGB grain correlation in JPEGs is dominated by chroma subsampling, not diagnostic) (research/analysis, 2026-11-03)")
+                                "strength 0.5 calibrated to 29 Kodachrome scans; layer_corr 0 (independent layers: RGB grain correlation in JPEGs is dominated by chroma subsampling, not diagnostic)")
 
 
 def unit_visual_density(stock, cmf_y, view):

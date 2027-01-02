@@ -1,9 +1,9 @@
-"""Development of every slide film, fast form of an offline simulation of the K-14 and E-6 processes (research/analysis/chromeforge_k14).
+"""Development of every slide film, fast form of an offline simulation of the K-14 and E-6 processes.
 
 The simulation develops the film in depth, sideways and in time, with greys held to the maker's sheet. The app never runs it; it uses two baked parts:
   table      layer log exposures -> the log exposures at which the sheet's film shows the simulated dyes (even areas; greys map to themselves)
   neighbours what a place gains from its surroundings: developed-silver share minus its blur at three distances, through fitted weights
-Data: data/stocks/develop/<film name>.npz, one per film, written by research/analysis/chromeforge_k14/bake.py (provenance inside)."""
+Data: data/stocks/develop/<film name>.npz, one per film (provenance inside)."""
 from pathlib import Path
 import cv2
 import numpy as np

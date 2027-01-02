@@ -1,6 +1,6 @@
 """Universal input, shared by every module: a raw file -> CF-Scene (scene-linear BT.2020 D65 float32) + capture report.
 
-Raw only (user decision 2026-11-15): phone and camera raw. JPEG, JPEG XL and other encoded files are refused until a later update; their decoders stay below, behind ACCEPT_ENCODED.
+Raw only: phone and camera raw. JPEG, JPEG XL and other encoded files are refused until a later update; their decoders stay below, behind ACCEPT_ENCODED.
 
 Route by content, not only by extension:
   mosaic DNG with lossless-JPEG tiles and a 2x2 Bayer pattern -> cf_dng (own decoder, GainMaps, NoiseProfile, PMRID denoise)

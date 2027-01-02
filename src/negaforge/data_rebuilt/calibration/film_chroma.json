@@ -460,7 +460,7 @@
   }
  },
  "provenance": "consensus (log mean of spektrafilm, spectral_film_lut), weighted by source_weights.json; one gain per film fitted to mean ColorChecker chroma over the RA-4 papers",
- "made_by": "research/analysis/negaforge/fit_film_chroma.py",
+ "made_by": "ColorForge",
  "date": "2026-11-15",
  "note": "cine films not fitted (gain 1)"
 }

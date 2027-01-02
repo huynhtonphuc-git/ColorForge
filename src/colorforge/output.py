@@ -89,7 +89,7 @@ OKLAB_STEPS = 10  # bisection steps on the chroma scale: 2^-10 of the chroma
 
 
 def compress_gamut_constant_hue(p3, hi=1.0):
-    """Gamut compression at constant Oklab hue and lightness (ChromeForge v2, Proposal E): a pixel outside Display P3 [0, hi] keeps its
+    """Gamut compression at constant Oklab hue and lightness (ChromeForge v2): a pixel outside Display P3 [0, hi] keeps its
     Oklab L and hue angle, and its chroma is scaled down (bisection) until every channel fits. Pixels inside are untouched. Channel-wise
     compress_gamut bends the hue of saturated slide reds and yellows; this does not. hi > 1 (HDR) only fixes negative channels and
     channels above hi. Same maths as gpu.DEVELOP_SHADER (tests/test_film.py)."""

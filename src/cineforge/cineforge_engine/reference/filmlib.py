@@ -228,7 +228,7 @@ def film_variants(display_rgb, lib=None, tonal=None, n=3, per_film=3) -> list:
 ROLE_REACH = 0.6      # zone colours go this far toward the design's separation ...
 ROLE_CAST = 0.4       # ... but only this share of its overall cast (the rest stays the photo's balance)
 TONE_REACH = 0.25     # films are keyed for a dark room; a photo takes a quarter of that
-EDITOR_CHROMA_P95 = 0.081   # measured: median of 410 human edits (docs/round6_data)
+EDITOR_CHROMA_P95 = 0.081   # measured: median of 410 human edits
 AMBIENT_DESAT = 0.0   # the ambient is not greyed to make lights pop (that is for neon designs)
 
 

@@ -1,6 +1,6 @@
 """End of Input Adapt: removal of the measured phone blur, before any film sees the photo. The film then "photographs" this result.
 
-AI micro-contrast and tonal enhancement were removed from the app on 2026-11-15 (user decision); their code is kept in research/experiments/ai_enhance/.
+AI micro-contrast and tonal enhancement were removed from the app on 2026-11-15.
 """
 import numpy as np
 from scipy import fft

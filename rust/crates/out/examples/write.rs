@@ -1,4 +1,4 @@
-//! Writes every format from one developed film record: write <golden chrome .cfb> <folder>. Checked by rust/tools/check_out.py.
+//! Writes every format from one developed film record: write <golden chrome .cfb> <folder>.
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let g = cf_core::cfb::Cfb::open(&a[1]).unwrap();

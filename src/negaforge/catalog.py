@@ -35,6 +35,6 @@ for f in FILMS:
 
 
 def papers_for(film_id):
-    """Cine negatives print on cine print film only; still negatives on RA-4 paper only (user decision)."""
+    """Cine negatives print on cine print film only; still negatives on RA-4 paper only."""
     cine = film_id.startswith("kodak_vision3")
     return [p for p in PAPERS if p["cine"] == cine]

@@ -3,7 +3,7 @@
   glare on the linear paper exposure (whole picture, as runner.print_glare)
   B  log10 paper exposure (R, G, B) -> display-linear Display P3      depends on paper, timing, calibration and the grade
 Printer lights and print exposure are gains on the paper exposure, so they are log offsets between A and B. Accuracy against the
-exact per-pixel path is checked by research/analysis/negaforge/fastprint_check.py."""
+exact per-pixel path was checked against it."""
 import os
 import numpy as np, colour
 from scipy.ndimage import map_coordinates

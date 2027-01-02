@@ -14,7 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; REF = ROOT / "research" / "resources" / "cineforge" / "Ref"; LOOKS = HERE / "data" / "looks"  # Ref: the film-frame reference library (private, never served); looks: the numbers made from it
+HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; REF = ROOT / "research" / "resources" / "cineforge" / "Ref"; LOOKS = HERE / "data" / "looks"  # Ref: reference pictures of your own, if any; looks: the numbers made from it
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import ingest, route, wheels

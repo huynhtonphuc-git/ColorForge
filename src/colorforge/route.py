@@ -1,6 +1,6 @@
 """Input routing, the same for every module: decide denoise and blur removal from what the raw file really is (map: docs/PIPELINE_MAP.md).
 
-Input policy (user decision 2026-11-15): raw only, from phones and cameras. Phone raw: AI denoise always, lens correction. Camera raw: AI denoise switches itself on
+Input policy: raw only, from phones and cameras. Phone raw: AI denoise always, lens correction. Camera raw: AI denoise switches itself on
 only when the photo is noisy (CAMERA_AI_SNR), lens correction. No AI micro-contrast or detail enhancement anywhere.
 
 Facts come from the file, never from its extension alone: bit depth (white level), single frame vs stacked (mosaic vs LinearRaw /

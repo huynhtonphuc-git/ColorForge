@@ -348,14 +348,14 @@
 ]
 },
 "primary_source_per_field": {
-"density_curves": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"log_sensitivity": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"dye_density": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"mtf": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"rms_granularity": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"rms_granularity_curves": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"iso": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
-"dmin_status_a": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)"
+"density_curves": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"log_sensitivity": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"dye_density": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"mtf": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"rms_granularity": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"rms_granularity_curves": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"iso": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
+"dmin_status_a": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)"
 },
 "primary": {
 "density_curves": {
@@ -1642,7 +1642,7 @@ null
 ]
 ],
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "density_kind": "status_a",
 "note": "integral Status A R,G,B; daylight 1/100 s, E-6; log H in lux-s"
 },
@@ -2055,7 +2055,7 @@ null
 ]
 ],
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "log10 sensitivity as printed"
 },
 "dye_density": {
@@ -2467,7 +2467,7 @@ null
 ]
 ],
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "C,M,Y peak-normalised spectral density"
 },
 "mtf": {
@@ -2640,7 +2640,7 @@ null
 }
 ],
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "R,G,B weighted 0.25/0.65/0.10",
 "per_layer": {
 "R": {
@@ -3180,7 +3180,7 @@ null
 "rms_granularity": {
 "value": 12.9,
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "Read from green granularity curve F002_1047AC at D=1.0 (logH=-0.980): R/G/B={'R': 18.73, 'G': 12.93, 'B': 25.27}"
 },
 "rms_granularity_curves": {
@@ -3355,13 +3355,13 @@ null
 }
 },
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "F002_1047AC diffuse RMS x1000 vs Status A density (48 um aperture)"
 },
 "iso": {
 "value": 100,
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)"
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)"
 },
 "dmin_status_a": {
 "value": [
@@ -3370,7 +3370,7 @@ null
 0.152
 ],
 "provenance": "datasheet",
-"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2 Proposal F)",
+"source": "Kodak H-1-5285 (2010), vector curves read from the PDF paths (digitise_sheets.py method, ChromeForge v2)",
 "note": "right end of drawn curves"
 }
 },

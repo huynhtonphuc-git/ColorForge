@@ -1,4 +1,4 @@
-"""Projected slide (ChromeForge v2, Proposal E, approved 2026-11-30): the "projector" view.
+"""Projected slide (ChromeForge v2): the "projector" view.
 
   bake_viewing_lut        log H -> light through the dyes from a 3200 K tungsten-halogen lamp behind Schott KG3 heat glass, condenser
                           Callier Q 1.03 (bleached dye image), base white = 1.0

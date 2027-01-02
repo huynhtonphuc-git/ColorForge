@@ -8,7 +8,7 @@ under the scene's own light: a 3x3 fitted, for that light, over 190 measured sur
 ColorForge would deliver them -> the bridge camera's raw under the same light, on the engine's own scale). The light's CCT and Duv
 (from the DNG's AsShotNeutral, as ColorForge reads it) go to the engine, so its two white-balance modes act as designed: adapted
 (beta 1) discounts the light, film-native (beta 0) lets the daylight film see it.
-Precision on spectra (research/analysis/negaforge/frontend_test.py) is the measure of this step.
+Precision on spectra is the measure of this step.
 """
 import numpy as np
 import colour
@@ -120,7 +120,7 @@ def camera_to_engine_raw(scene, rep, path, camera):
     return np.maximum(native * gain[None, None, :], 0.0), cct, duv
 
 
-# ---- NegaForge defaults (user decisions 2026-11-09): the film's own dynamic range and the film's own white balance
+# ---- NegaForge defaults: the film's own dynamic range and the film's own white balance
 DEFAULTS = dict(latitude_mode="film_native_stops",  # the film's native latitude; "keep_raw_stops" (the engine's default) is the opt-in original-stops mode
                 beta_adaptation=0.0)                # film-native white balance: the film sees the scene light as it is; 1.0 = auto (adapted) white balance
 

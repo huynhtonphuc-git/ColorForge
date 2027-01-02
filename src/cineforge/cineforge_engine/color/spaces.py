@@ -56,7 +56,7 @@ REC2020 = RGBSpace("Rec.2020", ((0.708, 0.292), (0.170, 0.797), (0.131, 0.046)),
 ACESCG = RGBSpace("ACEScg", ((0.713, 0.293), (0.165, 0.830), (0.128, 0.044)), D60)
 ACES2065_1 = RGBSpace("ACES2065-1", ((0.7347, 0.2653), (0.0, 1.0), (0.0001, -0.0770)), D60)  # AP0
 
-# The grading working space: scene-linear BT.2020, D65 (user decision 2026-11-12; was ACEScg).
+# The grading working space: scene-linear BT.2020, D65.
 # Same primaries and white as ColorForge's CF-Scene, so that data needs no conversion.
 WORKING = REC2020
 

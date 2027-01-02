@@ -440,7 +440,7 @@ if(NEGA){
   document.querySelector('.prov').hidden=true;
   $('empty').querySelector('h2').textContent='Drop a photo on the enlarger';$('empty').querySelector('p').textContent='It is exposed on negative film, then printed on paper';
   $('empty').querySelector('small').textContent='Input → negative → darkroom print → grading → output. The output is always the print.';
-  // negative: white balance and dynamic range modes (film native = default, user decision), grain and halation
+  // negative: white balance and dynamic range modes (film native = default), grain and halation
   const seg=(label,key,opts)=>{const w=el('div');w.append(el('div','lbl2',label));const g=el('div','seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
     opts.forEach(([v,l,tip])=>{const b=el('button',phys[key]===v?'on':'',l);b.title=tip;b.onclick=()=>{if(phys[key]===v)return;phys[key]=v;[...g.children].forEach(x=>x.classList.toggle('on',x===b));commitPhys()};g.append(b)});
     w.append(g);w.paint=()=>[...g.children].forEach((x,i)=>x.classList.toggle('on',opts[i][0]===phys[key]));return w};

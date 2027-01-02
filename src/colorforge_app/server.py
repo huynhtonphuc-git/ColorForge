@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; sys.path[:0] = [str(ROOT / "src" / "colorforge"), str(ROOT / "src" / "chromeforge")]
 OUT = ROOT / "output" / "studio"; INBOX = Path(tempfile.gettempdir()) / "colorforge_inbox"
-EXT = {".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".raf", ".orf", ".rw2", ".rwl", ".pef", ".3fr", ".fff", ".iiq", ".srw", ".x3f", ".erf", ".mrw", ".kdc", ".dcr"}  # raw only (user decision 2026-11-15), same set as ingest.RAW_EXT
+EXT = {".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".raf", ".orf", ".rw2", ".rwl", ".pef", ".3fr", ".fff", ".iiq", ".srw", ".x3f", ".erf", ".mrw", ".kdc", ".dcr"}  # raw only, same set as ingest.RAW_EXT
 RAW_ONLY = "ColorForge takes raw files only for now: phone raw or camera raw. JPEG and JPEG XL will come back in a later update."
 FILMS = [
     dict(id="k14", name="Kodachrome 64", process="K-14", era="1974–2009", ready=True, note="Kodak datasheet, checked against real slides", swatch=["#b3261e", "#e8b23a", "#2b4f8c"]),

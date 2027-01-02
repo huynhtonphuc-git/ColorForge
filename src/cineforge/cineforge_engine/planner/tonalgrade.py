@@ -60,7 +60,7 @@ RESCUE_MAX = 5.0           # most stops the rescue may add
 SUBJECT_WEIGHT = 0.5       # how far the exposure reference moves from the frame median to the subject's tone
 CAST_HOLD = (0.0, 0.2, 0.3)
 EDITOR_SCALE = {"night": 0.3, "dusk": 0.7}     # editors barely warmed night scenes; others full
-# Cinema dial. MEASURED 2026-11-14 (docs/round10_data/film_study.txt, 3,996 frames of 312 films,
+# Cinema dial. MEASURED 2026-11-14 (3,996 frames of 312 films,
 # medians across films) against the 410 human photo edits: how much lower films put the key, the
 # shadows (p5) and the highlights (p95), in stops, and their colourfulness as a ratio. Day rows pair
 # the film light class with the tonal style (sunny, soft daylight, overcast). The editors' scenes
@@ -272,7 +272,7 @@ def plan(stats: ImageStats, style: StyleSpec, strength: float = 1.0, working: RG
     rep["editor_baseline"] = eb
     rep["tints"] = {"shadows": tints[0], "mids": tints[1], "highlights": tints[2]}
 
-    # --- anti-mud warm hue separation (Sean Dalton Mistake #2: separate crowded red/orange/yellow/green
+    # --- anti-mud warm hue separation (separate crowded red/orange/yellow/green
     # tones on warm multi-hue scenes while keeping skin pinned at SKIN_HUE = 50 deg). Assumption: +/-4.5 deg
     # bounded below half the 12 deg checker skin-hue limit; off for monochrome/fire/design/neon palettes.
     hvh = []

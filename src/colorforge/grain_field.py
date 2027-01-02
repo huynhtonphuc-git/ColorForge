@@ -7,8 +7,8 @@
                                          grain clumps (clump_um, mostly shared, clump_corr) carrying clump_weight of the pixel variance;
                                          returns the fields, the gain that makes 1 unit of field read 1 unit through the aperture, and the
                                          layer correlation as the aperture reads it
-Clump scale 15 um `assumption` (Stephenson & Saunders 2007); weight 0.5 and correlation 0.8 `measured` on private non-JPEG Kodachrome
-scans (research/analysis/grain, research/reports/Slide film colour grain physics.md).
+Clump scale 15 um `assumption` (Stephenson & Saunders 2007); weight 0.5 and correlation 0.8 `measured` on Kodachrome
+scans.
 """
 import cv2
 import numpy as np

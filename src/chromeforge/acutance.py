@@ -12,7 +12,7 @@ the frame's long side = 36 mm.
 import numpy as np
 from scipy import fft
 
-# KR 64 (Kodak E-88 2009 p4) fit with A fixed at 1.0: max |err| 0.030; K vs A trade off (see HANDOFF) -> assumption
+# KR 64 (Kodak E-88 2009 p4) fit with A fixed at 1.0: max |err| 0.030; K vs A trade off -> assumption
 KODACHROME_64 = dict(K=7.54, A=1.00, s_dev=11.2, s_br=48.2, w=0.68,
                      provenance="assumption: fitted to Kodak E-88 (2009) KR 64 MTF, max |err| 0.030; K/A split not unique")
 

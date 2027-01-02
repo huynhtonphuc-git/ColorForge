@@ -8,7 +8,7 @@
 
 ![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555) ![Windows and macOS](https://img.shields.io/badge/runs%20on-Windows%20x64%20%C2%B7%20macOS%20Apple%20silicon-2b6cb0)
 
-> **Research use only.** ColorForge is a personal research project by Huynh Ton Phuc, published for study and research. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE); commercial use is not licensed. It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
+> **Research only. Not for sale.** ColorForge is a personal research project by Huynh Ton Phuc into how film makes colour. It is not a product: nothing here is sold, there is no paid version, and none is planned. The source is public under the [PolyForm Noncommercial License 1.0.0](LICENSE), so commercial use is not licensed. It is not open source in the OSI sense, and it comes with no warranty. It contains no LUT, preset or profile from any commercial product. Every outside part is credited in [NOTICE.md](NOTICE.md).
 
 ## Four darkrooms in one app
 
@@ -155,10 +155,10 @@ CineForge's look ranker (CineCritic) and its tone prior are proprietary trained 
 
 ## Built with
 
-PyTorch, OpenVINO, NumPy, SciPy, OpenCV, Numba, colour-science, rawpy (LibRaw), lensfunpy (Lensfun), wgpu-py, Pillow, imagecodecs, tifffile and ExifRead. Three film cards use curves digitised by spectral_film_lut. See [NOTICE.md](NOTICE.md) for licences and all third-party credits.
+PyTorch, OpenVINO, NumPy, SciPy, OpenCV, Numba, colour-science, rawpy (LibRaw), lensfunpy (Lensfun), wgpu-py, Pillow, imagecodecs, tifffile and ExifRead. NegaForge is inspired by [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: the code is our own, and part of the film data is adapted from its profiles (CC BY-SA 4.0). Three film cards use curves digitised by spectral_film_lut. See [NOTICE.md](NOTICE.md) for licences and all third-party credits.
 
 ## Licence
 
-ColorForge's code, calibration, look data and trained model weights are under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is published for research use; commercial use is not licensed. For anything commercial, ask first. The author keeps the right to offer other licences later. The logo and gallery photos are by Huynh Ton Phuc, under the same licence. Third-party parts keep their own licences.
+ColorForge's code, calibration, look data and trained model weights are under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is published for research use; commercial use is not licensed. It is not for sale. The logo and gallery photos are by Huynh Ton Phuc, under the same licence. Third-party parts keep their own licences.
 
-Film names are trademarks of their owners and are used only to describe which film is simulated. This project isn't affiliated with or endorsed by any film maker or photographer.
+Film, brand and product names are trademarks of their owners and are used only to say which film is simulated. This project is not affiliated with, sponsored or endorsed by any film maker, software company or photographer. If something here is yours and should not be, please [open an issue](https://github.com/huynhtonphuc-git/ColorForge/issues): it will be corrected, credited or removed.

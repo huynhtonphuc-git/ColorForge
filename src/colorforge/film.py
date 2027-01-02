@@ -95,7 +95,7 @@ def fit_exposure_matrix(stock, illum):
 VIEWING = {
     "projection": None,  # colorimetry of the slide on the screen, no appearance transform
     "screen": dict(flare=0.005, src=dict(L_w=50.0, surround="Dark"), dst=dict(L_w=80.0, surround="Dim")),
-    # user decision 2026-11-03: reference = slide on an ISO 3664 transparency viewer (1270 cd/m2, masked = dim surround);
+    # reference = slide on an ISO 3664 transparency viewer (1270 cd/m2, masked = dim surround);
     # match colourfulness M (keeps the Hunt effect of the bright viewer); 0.2 % flare (assumption)
     "lightbox": dict(flare=0.002, src=dict(L_w=1270.0, surround="Dim"), dst=dict(L_w=80.0, surround="Dim"), match="C"),  # chroma held: M-match was ~2x too colourful vs 29 scans
     # HDR rendition: the slide's own colorimetry (full slide contrast), only flare; scaled later so grey matches SDR

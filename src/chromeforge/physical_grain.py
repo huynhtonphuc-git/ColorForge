@@ -1,4 +1,4 @@
-"""Physical dye-cloud grain (ChromeForge v2, Proposal C, approved 2026-11-30). Replaces dye_clouds.py / grain.py for the film cards
+"""Physical dye-cloud grain (ChromeForge v2). Replaces dye_clouds.py / grain.py for the film cards
 (graded cards keep the old grain their looks were fitted with).
 
   1. Parseval calibration: the cloud filter's noise power is integrated against the 48 um circular microdensitometer aperture, so the
@@ -9,7 +9,7 @@
   4. Compound-Poisson skew with a smooth Cornish-Fisher limit, so dense shadows keep their grain (dye_clouds zeroed it when w < 1e-3)
   5. Weak cross-layer correlation from shared first-developer iodide fluctuations
   6. (2026-12-05) Two scales: fine dye clouds nearly independent per layer plus 15 um grain clumps mostly shared by the layers, fitted
-     to private non-JPEG Kodachrome scans (chroma/luma 0.35 at 11 um, was 0.52: the red/green/blue speckle); noise fields in the
+     to Kodachrome scans (chroma/luma 0.35 at 11 um, was 0.52: the red/green/blue speckle); noise fields in the
      shared core grain_field.py
   7. (2026-12-05) ISO reference: the sheet RMS is met at gross diffuse visual density 1.0 (ISO 5-3, illuminant A x V) with the exact
      visual-density slope per dye there; measured by granularity.py at 0.97-0.99 x the sheet at 2-12 um pitch (was 1.17-1.28 x)

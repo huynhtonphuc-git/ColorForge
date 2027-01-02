@@ -5,7 +5,7 @@
   "provenance": {
    "overall": "assumption: Kodak published no ColorPlus 200 data sheet; all fields except base_density are Kodak Gold 200's (data sheet E-7022, read by ColorForge), nearest published Kodak consumer film",
    "base_density": "measured: Gold 200 base plus three Gaussian bands (450/540/620 nm, sigma 45 nm: assumption, shape only) fitted so measured SONY_NEX-5N (Jiang et al. 2013, DISPE database); used for NEX-5R: assumption under the measured scan light (D65 x exp(a u + b u^2), a=-1.321, b=-1.535) sees Roll 0384's rebate transmission [0.3397, 0.1609, 0.1002] (camera log T [-0.469, -0.793, -0.999]; Gold 200 sheet gives [-0.47, -0.661, -0.789])",
-   "built_by": "research/analysis/reversalforge/build_colorplus_200.py"
+   "built_by": "ColorForge"
   },
   "notes": {
    "exposure_origin": -1.14,

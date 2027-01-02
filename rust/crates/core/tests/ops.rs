@@ -1,4 +1,4 @@
-//! Compares with the Python engine's outputs (rust/tools/golden.py ops). Skipped where those private files are absent.
+//! Compares with the Python engine's outputs. Skipped where those private files are absent.
 use cf_core::{cfb::Cfb, fft::Plan, ops::*, rng::Rng, Img};
 
 fn golden(name: &str) -> Option<Cfb> {

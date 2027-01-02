@@ -5,7 +5,7 @@
   "provenance": {
    "overall": "assumption: all fields except base_density are Kodak UltraMax 400's (its provenance applies), the nearest published Kodak ISO 400 consumer film; Kodak-made per the user",
    "base_density": "measured: UltraMax base plus three Gaussian bands (450/540/620 nm, sigma 45 nm: assumption, shape only) fitted so measured SONY_NEX-5N (Jiang et al. 2013, DISPE database); used for NEX-5R: assumption under the measured scan light sees the roll's blank film transmission [0.2756, 0.1289, 0.0886] (camera log T [-0.56, -0.89, -1.053]; UltraMax sheet gives [-0.416, -0.627, -0.778])",
-   "built_by": "research/analysis/reversalforge/build_fujifilm_400.py"
+   "built_by": "ColorForge"
   },
   "notes": {
    "exposure_origin": -1.44,

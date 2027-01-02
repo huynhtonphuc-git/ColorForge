@@ -175,7 +175,7 @@ def analyze(rgb, working: RGBSpace = WORKING) -> ImageStats:
     s.skin_frac = float(skin_band_mask(lab).mean())
     # colour of the light on the subject: the brightest quarter of the frame with the sky taken out
     # (blue upper area, or bright, colourless and smooth upper area). Editors follow this light, not
-    # the hue that covers the most area (round 9 study: a blue sky made the engine pick a cool look
+    # the hue that covers the most area (a blue sky made the engine pick a cool look
     # for a sunlit lighthouse).
     ground = ~sky_mask
     # where the interest is: local tonal contrast and colour, favouring the centre, sky left out.
