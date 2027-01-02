@@ -50,7 +50,7 @@ cargo run --release -p colorforge
 
 The first line fetches CineForge's two vision models (224 MB); without them CineForge works, but has no depth look and does not match film colours to the scene.
 
-`cargo test --release` checks the arithmetic; tests that need private sample photos skip themselves. `packaging/package.sh` makes the zip or dmg.
+`cargo test --release` checks the arithmetic. `packaging/package.sh` makes the zip or dmg.
 
 ## Layout
 
@@ -65,4 +65,4 @@ The first line fetches CineForge's two vision models (224 MB); without them Cine
 | `crates/out` | JPEG, PNG, TIFF, HDR JPEG, JPEG XL, linear DNG |
 | `crates/app` | the window and local server; the page is `../src/colorforge_app` |
 | `data` | film data and noise model, made from the Python version by `tools/bake_*.py` |
-| `tools` | data baking and comparisons with the Python version |
+| `tools` | data baking from the Python version |

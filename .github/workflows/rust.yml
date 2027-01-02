@@ -28,7 +28,7 @@ jobs:
             rust/target
           key: ${{ matrix.name }}-${{ hashFiles('rust/Cargo.lock') }}
       - run: bash packaging/models.sh
-      - name: Tests (those that need private photos skip themselves)
+      - name: Tests
         run: cargo test --release --locked --target ${{ matrix.target }}
       - run: cargo build --release --locked -p colorforge --target ${{ matrix.target }}
       - run: bash packaging/package.sh target/${{ matrix.target }}/release dist
@@ -36,7 +36,7 @@ jobs:
         run: bash packaging/smoke.sh dist shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "ColorForge-${{ matrix.name }}", path: rust/dist }
+        with: { name: "ColorForge-${{ matrix.name }}", path: rust/dist, retention-days: 1 }
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "screenshots-${{ matrix.name }}", path: rust/shots, if-no-files-found: ignore }
+        if: failure()
+        with: { name: "screenshots-${{ matrix.name }}", path: rust/shots, if-no-files-found: ignore, retention-days: 1 }

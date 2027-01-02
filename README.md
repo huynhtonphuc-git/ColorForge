@@ -1,86 +1,102 @@
 ![ColorForge: film physics for the raw files your phone already shoots](assets/banner.png)
 
-![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555)
+![One raw photo of a mountain at dawn, cut into eight strips: the phone's preview, three slide films and four CineForge looks](assets/gallery/hero.jpg)
 
-**Version 2.0, the final release, by Huynh Ton Phuc.** A desktop colour app built with phone photographers in mind: shoot raw on your phone, open the DNG, choose a film. Four modules: **ChromeForge** simulates colour slide film, **NegaForge** simulates colour negative film printed in a darkroom, **CineForge** grades a photo like a film still, and **ReversalForge** turns camera scans of film negatives into colour pictures. Each simulates or measures rather than applying a preset. Camera raw works too.
+**One raw file from a phone, eight renderings.** ColorForge is a desktop colour app for raw photos. It does not paint a filter over your picture: it works out how much light reached each layer of a film, how much dye that light leaves behind, and what you see when a lamp shines through it.
 
-![The same phone raw file: the phone's own preview on the left, ColorForge's Kodachrome Legacy card on the right](assets/gallery/mountain_before_after.jpg)
+**[Download for Windows or Mac](https://github.com/huynhtonphuc-git/ColorForge/releases/latest)** · [How to start it](rust/README.md#start-it) · [How a film card works](#how-a-film-card-is-built-from-physics) · [CineForge](#cineforge-grade-a-photo-like-a-film-still) · [Honest limits](#how-it-was-calibrated)
 
-*One Redmi Turbo 4 Pro raw file. Left: the phone's own preview. Right: the Kodachrome Legacy card with exposure +0.7 EV and saturation -15.*
+![Research use only](https://img.shields.io/badge/use-research%20only-b31b1b) ![Non-commercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-555) ![Windows and macOS](https://img.shields.io/badge/runs%20on-Windows%20x64%20%C2%B7%20macOS%20Apple%20silicon-2b6cb0)
 
-> **Research use only.** ColorForge is a personal research project, published for study and research. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE); commercial use is not licensed. It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
+> **Research use only.** ColorForge is a personal research project by Huynh Ton Phuc, published for study and research. It is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE); commercial use is not licensed. It is not open source in the OSI sense, it is not a product, and there is no warranty or support promise.
 
-## Project status: finished, open to new hands
+## Four darkrooms in one app
 
-Version 2.0 is the final release from the author. The project is complete and no further development is planned here. Anyone is welcome to continue it: fork it and build creative improvements, under the same licence (non-commercial). [docs/APP_SPEC.md](docs/APP_SPEC.md) maps how the app works, function by function, with measured speeds and a list of open work to start from. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-> **Download and start, no setup.** ColorForge 2.0 also comes rewritten in Rust: the same four modules as one native program for Windows (64-bit Intel and AMD) and macOS (Apple silicon). [Download](https://github.com/huynhtonphuc-git/ColorForge/releases/latest) · [how to start it and what differs](rust/README.md). The rest of this page describes the Python program.
-
-## Modules
-
-| Module | What it does | Status |
+| | Module | What it does |
 |---|---|---|
-| **ChromeForge** | Slide film emulation: Kodachrome (K-14) and nine E-6 films, from the makers' data sheets | Available |
-| **NegaForge** | Negative film emulation: 16 negative films printed on 6 RA-4 papers or 2 cine print films, with print exposure and printer lights | Available |
-| **CineForge** | Automatic cinematic grading: analyses the scene, offers looks with one recommended, renders the chosen look at full size. The Rust app adds controls in scene light, your own looks, sets and HDR files | Available |
-| **ReversalForge** | Scanned film to colour: camera scans of colour negative, black-and-white and slide film. A three-channel engine reads the whole roll and sets itself from it (film kind, grey balance, uneven light, film base) | In the app, with crop, turn and straighten; also on the command line ([how](src/reversalforge/README.md)) |
+| 🎞️ | **ChromeForge** | Colour slide film: Kodachrome and nine E-6 films, built from the makers' data sheets |
+| 🌗 | **NegaForge** | Colour negative film: 16 films printed on 6 darkroom papers or 2 cinema print films, with print exposure and printer lights |
+| 🎬 | **CineForge** | Reads the light of your photo and offers cinematic looks for it, one recommended |
+| 🔄 | **ReversalForge** | Turns camera scans of real negatives into colour pictures, learning from the whole roll ([how](src/reversalforge/README.md)) |
 
-## Built with phone photographers in mind
+Everything runs on your own computer. Nothing is uploaded, and no gaming graphics card is needed.
 
-Phone raw is the starting point here, not an afterthought:
+## How a film card is built from physics
 
-- **Noise is handled where it starts.** Small sensors are noisy, so raw is denoised on the sensor mosaic, using a noise model read from the photo itself.
-- **The phone's own blur is removed before the film.** Film sharpness then acts on the scene rather than on the lens's softness. This measured profile exists only for the Redmi Turbo 4 Pro, the phone it was developed on; other phones' raw files open and go through the film, without this step.
-- **Film effects are set in real sizes.** Scatter, edge effects and grain are set in micrometres on a film frame, not in pixels, so a phone photo keeps its own resolution and gets the same film structure as any other.
-- **No gaming PC needed.** It was developed on a laptop with Intel Iris Xe graphics and no NVIDIA card. There, a 12.5 MP phone raw took about 7 to 21 seconds per card at full resolution.
+Most film looks are a colour table laid over a finished picture. A ColorForge film card is the film itself, as far as its maker described it in print. Kodak and Fujifilm drew four kinds of curves for their films. ColorForge reads those drawings and runs your photo through them.
 
-## Gallery
+![Four charts of Kodachrome 64: layer sensitivity, density curves, dye colours and sharpness](assets/gallery/anatomy.png)
 
-Photos by Huynh Ton Phuc, shot as raw on a Redmi Turbo 4 Pro. Every card uses the same two slider changes, exposure +0.7 EV and saturation -15, and nothing is retouched. Images are reduced to fit this page, so fine grain is hard to see.
+Here is one photo on its way through those curves:
 
-### Mountain at dawn
+![The bicycle photo as three black and white layer exposures, three dye images and the finished slide](assets/gallery/steps.jpg)
 
-![Mountain photo through nine film cards](assets/gallery/mountain_cards.jpg)
+In the full app the slide goes through more steps, in the order light and chemistry take:
 
-### Bicycle
+```mermaid
+flowchart LR
+  A["Raw file<br/>light as the sensor counted it"] --> B["Film layers<br/>three exposures"]
+  B --> C["Development<br/>light scatter, edge effects,<br/>layers acting on each other"]
+  C --> D["Dyes and grain<br/>in each layer"]
+  D --> E["Viewing lamp<br/>light box, scan or projector"]
+  E --> F["Your screen"]
+```
 
-![Bicycle: the phone's preview beside the Kodachrome Digital card](assets/gallery/bike_before_after.jpg)
+- **Development is a small chemistry model.** Developer moves between bright and dark areas and between layers. That is what sharpens edges and separates colours. Each film's model is fitted to the sharpness curve its maker printed.
+- **Grain grows in the dye.** It is set to the film's printed graininess, layer by layer, not sprinkled over the finished picture.
+- **Sizes are real.** Scatter, edges and grain are measured in micrometres on a 35 mm frame, so the film looks the same whether the photo has 12 or 60 megapixels.
+- **Every number says where it comes from.** Film files mark each value `datasheet` or `assumption`. Makers never published how strongly the layers act on each other, so that part is an assumption and says so.
+- **AI never picks a colour.** It cleans noise and may add fine detail. Tone and colour stay with the film.
 
-![Bicycle photo through nine film cards](assets/gallery/bike_cards.jpg)
+The code is short enough to read: [film.py](src/colorforge/film.py) holds the colour part, and [kodachrome_64.cfstock.json](data/stocks/kodachrome_64.cfstock.json) is the film.
 
-### Tree
+### Twelve slide films on the light table
 
-![Tree: the phone's preview beside the Provia Legacy card](assets/gallery/tree_before_after.jpg)
+![The bicycle photo on twelve slide films, shown as mounted slides](assets/gallery/lighttable.jpg)
 
-![Tree photo through nine film cards](assets/gallery/tree_cards.jpg)
-
-## How it differs from presets and LUTs
-
-Most film looks are a colour table or a stack of slider settings applied to a finished image. ColorForge instead follows the path light takes through film:
-
-- **It starts from the sensor, not a finished image.** Bayer raw is read as its mosaic and denoised there, using a noise model taken from the photo itself, then brought into one working space: scene-linear BT.2020, D65, 32-bit float. Values outside 0-1 are kept.
-- **Colour comes from dyes.** Scene light is projected onto each film's three layers, each layer's exposure sets a dye amount through the data-sheet curve, and the dyes filter the viewing light spectrally. Colour is an outcome of that chain rather than a target.
-- **Spatial effects are physical sizes.** Light scatter, edge effects between layers and grain are set in micrometres on the film frame, so they don't depend on pixel count. Output resolution equals input resolution, except with ChromeForge's Real Film Texture switch on, which brings the image down to what the slide itself resolves.
-- **Sharpness is non-linear, like chemistry.** Light first scatters in the emulsion (with halation off the base on clear-base E-6 films), then a first-developer diffusion model couples edge effects and interimage between layers; each film's model is fitted to the MTF its maker printed.
-- **Grain follows the dye.** Grain is calibrated to the film's printed RMS granularity and is applied in dye amount, per layer, not added over the finished picture.
-- **Film and look are separate.** Film data stays as measured. "Legacy" and "Digital" cards add a bounded grade on top, labelled as a look, not as film.
-- **Input is routed by what the file is.** Bit depth, stacked versus single frame, and phone versus camera decide what happens; well-exposed high-bit files aren't "enhanced" just because they can be.
-- **AI repairs, it does not colour.** AI models only contribute fine detail after a frequency split, so broad tone and colour stay with the physics. Any AI micro-contrast in an export also saves a mask of what changed.
-- **It runs on modest hardware.** Developed and tested on an Intel Iris Xe laptop: vendor-neutral GPU display through WebGPU/Vulkan, AI through OpenVINO.
-
-## The film cards
+*The same raw file on each film. Exposure +0.7 EV for all, every other control untouched.*
 
 | Group | Cards |
 |---|---|
-| K-14, from maker data | Kodachrome 25, 64, 200 |
+| Kodachrome (K-14), from maker data | Kodachrome 25, 64, 200 |
 | E-6, from maker data | Velvia 50, Velvia 100F, Provia 100F, Astia 100F, Ektachrome E100, E100G, E100VS, EPN, 100D |
-| Film plus fitted look | Kodachrome, Velvia 50 and Provia, each as Legacy and Digital |
+| Film plus a fitted look, labelled as a look | Kodachrome, Velvia 50 and Provia, each as Legacy and Digital |
 
-Each card has its own curves, dyes, sensitivity, sharpness, grain and starting sliders. Also included: lens correction for camera raw, camera-sharpness and grain controls, Calibrate sliders, and a Painting oil effect. Export to HDR JPEG, JPEG, JPEG XL or linear DNG.
+![Three photos split in half: the phone's preview on the left, a film card on the right](assets/gallery/pairs.jpg)
 
-**Viewing the slide.** Lightbox, scan, projected screen, or a 35 mm projector (tungsten lamp, lens veil, room flare). Out-of-gamut colours are mapped at constant hue.
+*Left half: the phone's own preview. Right half: the film card, exposure +0.7 EV.*
 
-**Real Film Texture** (off by default). On, the photo is treated like a real slide: metered like a slide camera, developed with the film's dye bleed and grain cloud, seen through a film scanner, and brought down to the film's own resolution (about 4,500-4,800 px on the long side for most cards). Off, the photo keeps its full resolution.
+![The ChromeForge page of the app](assets/gallery/app_chrome.jpg)
+
+**Real Film Texture** is a switch, off by default. On, the photo is metered like a slide camera would, gets the film's dye bleed and grain cloud, passes through a film scanner and comes down to what the film itself resolves, about 4,500 to 4,800 pixels on the long side for most cards. Off, the photo keeps its full resolution.
+
+## CineForge: grade a photo like a film still
+
+![One dawn photo before grading and with eight CineForge looks](assets/gallery/looks.jpg)
+
+*Made in the app from one raw file. Exposure +0.5 EV and shadows +20 for all nine pictures, so the small versions read well here. Without them the looks are darker.*
+
+A preset does the same thing to every photo. CineForge looks first: how bright was the scene, which colours does its light have, what is near and what is far? Then it works out looks for that light and explains each one in a line.
+
+![The CineForge page of the app: the original, the recommended look, more looks below and the controls on the right](assets/gallery/app_cine.jpg)
+
+- **Looks for this photo.** One recommended, others that differ from it on purpose: gentle, golden, cold, silver, black and white, and colours measured in films.
+- **18 controls on the light of the scene.** They act before the picture is made for the screen, so highlights the camera recorded can come back.
+- **Two lights, two hands.** When a photo has a warm and a cool light, each can be made brighter, dimmer or another colour on its own.
+- **Your own looks.** Keep one you made, or measure one in a picture you like. It is solved again for every new photo.
+- **Sets.** Mark photos in the strip and give them one look, each solved on its own light.
+- **Files for real screens.** HDR JPEG, Display P3 in TIFF and JPEG XL, and a .cube table for other editors.
+
+The controls, two lights, own looks, sets and these file types are in the downloadable app; the older Python version has the looks only.
+
+No blur, no glow, no vignette, and no pixels made by AI. Its two vision models only measure the scene.
+
+## Made for phone raw, happy with camera raw
+
+- **Noise is handled where it starts:** on the sensor's own mosaic, with a noise model read from the photo.
+- **The phone's blur is removed before the film,** so film sharpness acts on the scene and not on a soft lens. This measured profile exists only for the Redmi Turbo 4 Pro. Other phones' raw files work, without this step.
+- **Output resolution is input resolution,** unless you switch Real Film Texture on.
+- **Exports:** HDR JPEG, JPEG, JPEG XL or linear DNG.
 
 ## How it was calibrated
 
@@ -90,11 +106,17 @@ Film data comes from manufacturers' published technical data sheets, read from t
 
 **Be sceptical of the realism claim.** Interimage is not published by any maker and is an assumption, thickness and coupler structure in E-6 are only captured indirectly, the looks rest on small hand-picked sets, and no card has been checked against a real slide viewed next to the screen. Treat every card as an interpretation.
 
-## Download and run (no programming needed)
+## Get it
+
+**The app, no setup:** [download for Windows (64-bit) or macOS (Apple silicon)](https://github.com/huynhtonphuc-git/ColorForge/releases/latest). It is one native program written in Rust. [How to start it, and what differs from the Python version](rust/README.md).
+
+No sample photos are included: open your own raw files.
+
+<details><summary><b>The original Python version (Windows)</b></summary>
 
 You need a Windows 10 or 11 PC (64-bit), about 3 GB of free disk space and an internet connection for the first start.
 
-1. **Download.** On this page, click the green **Code** button, then **Download ZIP**. Or download the newest version from [Releases](../../releases).
+1. **Download.** On this page, click the green **Code** button, then **Download ZIP**.
 2. **Unzip.** Right-click the downloaded file, choose **Extract All…**, and pick a folder you can find again, for example `Documents`.
 3. **Start.** In the unzipped folder, double-click **`Start ColorForge.bat`**.
    - If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. If it asks *"Do you want to run this file?"*, click **Run**. Windows asks this for every file downloaded from the internet.
@@ -105,11 +127,15 @@ Every later start takes a few seconds. To stop ColorForge, close the black windo
 
 The app runs only on your PC, at http://127.0.0.1:8765. Nothing is uploaded. Raw sample files are not included, so open your own photos.
 
-<details><summary>For developers</summary>
+**For developers.**
 
 `env\setup.bat` makes the Python 3.12 environment in `env\cf`. It uses the installed `py -3.12` if there is one; otherwise it downloads [uv](https://github.com/astral-sh/uv) 0.13.7 into `env\uv`, which installs Python 3.12 there. `env\run_colorforge.bat` starts the app; add `--no-browser` to start only the server. Tests: `env\cf\python.exe -m pytest tests -q` (some tests skip because research files and sample photos aren't published). How the app works, function by function: [docs/APP_SPEC.md](docs/APP_SPEC.md).
 
 </details>
+
+## Finished, and open to new hands
+
+Version 2.0 is the author's final release. Anyone is welcome to continue it: fork it and build on it, under the same non-commercial licence. [docs/APP_SPEC.md](docs/APP_SPEC.md) maps how the app works, function by function, with measured speeds and a list of open work. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## AI models
 

@@ -12,7 +12,7 @@ Route by content, not only by extension:
                                                                  report flags scene_estimated: the camera's tone curve stays baked in
 report["source_class"] is one of raw-own, raw-libraw, raw-linear-dng, hdr-gainmap, encoded-sdr, encoded-float. report["phone_profile"] names a measured
 phone MTF only when the file's Make/Model has one (so the Redmi blur correction never touches other cameras).
-Not yet: AI dynamic-range extension for gain-map-less JPEG (allowed by CLAUDE.md, must add a mask and flag "AI-extended HDR").
+Not yet: AI dynamic-range extension for gain-map-less JPEG (allowed by the project rules, must add a mask and flag "AI-extended HDR").
 """
 import io
 from pathlib import Path

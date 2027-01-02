@@ -33,7 +33,7 @@ jobs:
       - if: matrix.name == 'windows'
         run: cp target/release/cf-bench.exe out/
       - uses: actions/upload-artifact@v4
-        with: { name: "pictures-${{ matrix.name }}", path: rust/out, retention-days: 3, compression-level: 1 }
+        with: { name: "pictures-${{ matrix.name }}", path: rust/out, retention-days: 1, compression-level: 1 }
   compare:
     needs: make
     runs-on: windows-latest

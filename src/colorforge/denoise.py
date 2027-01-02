@@ -7,7 +7,7 @@ Per-photo adaptation (k-sigma transform): PMRID expects noise var(x_DN) = k*x_DN
 its training anchor (ISO 1600 of an OPPO Reno 10x). The DNG NoiseProfile gives var = S*x + O on a 0..1 scale, so
 k = S*V, s = O*V^2 -- exact for every photo, no ISO table needed.
 
-AI rule (CLAUDE.md): output = low frequencies of the input + high frequencies of the network, and a change map in
+AI rule (project rule): output = low frequencies of the input + high frequencies of the network, and a change map in
 units of the input noise sigma. Runs on the raw mosaic after black subtraction, before lens-shading gain.
 Backends, in order: PyTorch CUDA (NVIDIA), OpenVINO GPU (Intel), OpenVINO CPU, PyTorch CPU. docs/COMPUTE_BACKENDS.md.
 """
